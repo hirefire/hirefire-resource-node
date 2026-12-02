@@ -693,6 +693,33 @@ describe("Lease", () => {
     expect(lease.jobQueues[0].adapter).toBe("")
   })
 
+  test.each([
+    [[], "[]"],
+    [["bullmq"], '["bullmq"]'],
+    [{}, "{}"],
+    [7, "7"],
+    [0, "0"],
+    [true, "true"],
+    [false, "false"],
+  ])(
+    "an adapter of %j that is not a string is read as the unknown adapter %j",
+    async (adapter, text) => {
+      grant(
+        { "HireFire-Lease-Granted": "true" },
+        JSON.stringify({
+          version: 1,
+          job_queues: [{ name: "worker", strategy: "jqs", adapter }],
+        }),
+      )
+
+      await lease.requestIfDue({ hold: holdTrue })
+
+      expect(lease.jobQueues).toEqual([
+        { name: "worker", strategy: "jqs", adapter: text },
+      ])
+    },
+  )
+
   describe("a plan with more entries than the limit, or with invalid ones", () => {
     let error
 

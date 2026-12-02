@@ -199,9 +199,15 @@ function planEntry(entry) {
 
   const normalized = { ...entry, name, strategy }
   if (Object.hasOwn(entry, "adapter")) {
-    normalized.adapter = String(entry.adapter ?? "").trim()
+    normalized.adapter = adapterName(entry.adapter)
   }
   return [normalized]
+}
+
+function adapterName(value) {
+  if (value == null) return ""
+
+  return typeof value === "string" ? value.trim() : JSON.stringify(value)
 }
 
 function emptyGrant(trace = false) {
