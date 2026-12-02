@@ -5,7 +5,10 @@ declare class Configuration {
   set token(value: string | null | undefined)
   get token(): string | null
   dyno(name: string): void
-  dyno(name: string, sampler: () => number | Promise<number>): void
+  dyno(
+    name: string,
+    sampler: () => number | bigint | Promise<number | bigint>,
+  ): void
 }
 declare namespace Configuration {
   export { MissingSamplerError, DuplicateDynoError, Logger }

@@ -5,7 +5,7 @@ const Probe = require("./probe")
 const sampleRound = require("./sample_round")
 const safeLog = require("./log")
 const { formatError, verbose } = safeLog
-const { validSample, formatSampleValue } = require("./sample")
+const { coerceSample, formatSampleValue } = require("./sample")
 const { WRK } = require("./strategy")
 
 class Sampler {
@@ -115,8 +115,9 @@ class Sampler {
       const value = await sample()
       if (!live()) return
 
-      if (validSample(value)) {
-        this._configuration.buffer.sample(name, strategy, value)
+      const number = coerceSample(value)
+      if (number !== null) {
+        this._configuration.buffer.sample(name, strategy, number)
       } else {
         this._log(
           "error",

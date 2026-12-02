@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - pg-boss 10 to 12: job queue size and job queue latency. Dependency-blocked jobs are excluded on schemas that track them. On pg-boss 12.40 and later, the waiting jobs of a paused queue (`pauseQueue`) are left out, and jobs being processed still count. Versions 11 and 12 require Node.js 22+.
 - On Heroku, pg-boss samples connect to Postgres over SSL without certificate verification, as Heroku Postgres requires. `connectionOptions.ssl`, `PGSSLMODE`, or an SSL parameter in the URL sets it otherwise.
 - BullMQ, classic Bull, and pg-boss `jobQueueSize` include jobs being processed, and `skipWorking: true` leaves them out.
+- A sampler of `config.dyno` may return a `BigInt`, such as a row count from a database driver. It is reported as a number. 1.x could not write it into its JSON response.
 - Support Node.js 22+.
 - Support Express 5, Fastify 5, Koa 3, Nest 11 and 12, Next.js 15 and 16, and BullMQ 5 and 6.
 - The package now ships TypeScript declarations.

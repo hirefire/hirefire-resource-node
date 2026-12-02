@@ -105,8 +105,34 @@ describe("Sampler", () => {
     ])
   })
 
+  test.each([
+    [5n, 5],
+    [0n, 0],
+    [2n ** 64n, 18446744073709552000],
+  ])("a BigInt of %s is recorded as the number %s", async (value, number) => {
+    config().dyno("worker", async () => value)
+
+    await samplePlan([local("worker", "jqs")])
+
+    expect(recorded()).toEqual({ worker: { jqs: number } })
+    expect(lines).toEqual([])
+  })
+
+  test("a BigInt past the largest number is dropped", async () => {
+    config().dyno("worker", () => 10n ** 400n)
+
+    await samplePlan([local("worker", "jqs")])
+
+    expect(recorded()).toEqual({})
+    expect(messages("error")).toEqual([
+      `[HireFire] The sampler for "worker" returned bigint("1${"0".repeat(
+        63,
+      )}…"), expected a non-negative number. Sample dropped.`,
+    ])
+  })
+
   test("a value that is not a number from zero up is dropped and named in the log", async () => {
-    const values = ["10", null, -1, Infinity, NaN, true, undefined, 5n]
+    const values = ["10", null, -1, Infinity, NaN, true, undefined, -5n]
     const count = values.length
     config().dyno("worker", () => values.shift())
 
@@ -122,7 +148,7 @@ describe("Sampler", () => {
         'number("NaN")',
         'boolean("true")',
         'undefined("undefined")',
-        'bigint("5")',
+        'bigint("-5")',
       ].map(
         (value) =>
           `[HireFire] The sampler for "worker" returned ${value}, expected a non-negative number. Sample dropped.`,

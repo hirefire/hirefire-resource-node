@@ -1,5 +1,8 @@
-function validSample(value) {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0
+function coerceSample(value) {
+  const number = typeof value === "bigint" ? Number(value) : value
+  return typeof number === "number" && Number.isFinite(number) && number >= 0
+    ? number
+    : null
 }
 
 function formatSampleValue(value) {
@@ -15,4 +18,4 @@ function formatSampleValue(value) {
   }
 }
 
-module.exports = { validSample, formatSampleValue }
+module.exports = { coerceSample, formatSampleValue }
