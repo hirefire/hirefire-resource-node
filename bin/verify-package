@@ -9,10 +9,15 @@ const root = path.resolve(__dirname, "..")
 process.chdir(root)
 
 const pkg = require(path.join(root, "package.json"))
+const lock = require(path.join(root, "package-lock.json"))
 
 function fail(message) {
   console.error(message)
   process.exit(1)
+}
+
+if (lock.version !== pkg.version || lock.packages[""].version !== pkg.version) {
+  fail(`package-lock.json version ${lock.version} != ${pkg.version}`)
 }
 
 const indexDts = path.join(root, "types", "index.d.ts")
