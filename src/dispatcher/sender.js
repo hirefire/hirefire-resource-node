@@ -197,9 +197,10 @@ class Sender {
           "error",
           "out_of_range",
           `${name}\0${strategy}`,
-          `[HireFire] Omitting ${strategy} seconds of ${JSON.stringify(
-            name,
-          )}: a value is out of range.`,
+          () =>
+            `[HireFire] Omitting ${strategy} seconds of ${JSON.stringify(
+              name,
+            )}: a value is out of range.`,
         ),
     )
   }

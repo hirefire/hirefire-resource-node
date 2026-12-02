@@ -27,7 +27,7 @@ function processRequestQueueTime(requestStart, queueStart) {
       "error",
       "middleware_error",
       error?.constructor?.name,
-      `[HireFire] Middleware error: ${formatError(error)}`,
+      () => `[HireFire] Middleware error: ${formatError(error)}`,
     )
   }
 }

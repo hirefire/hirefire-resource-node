@@ -15,7 +15,7 @@ class Once {
 
     if (seen.size >= Once.LIMIT) seen.delete(seen.values().next().value)
     seen.add(key)
-    safeLog(this._configuration.logger, level, message)
+    safeLog(this._configuration.logger, level, message())
   }
 }
 

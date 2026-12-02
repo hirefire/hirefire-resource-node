@@ -125,7 +125,8 @@ class Lease {
       "info",
       "lease_grant_dropped",
       null,
-      "[HireFire] Lease grant dropped: this process cannot sample the plan " +
+      () =>
+        "[HireFire] Lease grant dropped: this process cannot sample the plan " +
         "(no local job-queue samplers and no executable plan adapter).",
     )
   }

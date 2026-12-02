@@ -42,7 +42,7 @@ class Sampler {
           "error",
           entry.problem,
           entry.key,
-          `[HireFire] ${entry.problemMessage}`,
+          () => `[HireFire] ${entry.problemMessage}`,
         )
       } else if (entry.local) {
         await this._sampleLocal(entry, live)
@@ -71,9 +71,10 @@ class Sampler {
         "warn",
         "no_local_sampler",
         entry.name,
-        `[HireFire] No config.dyno sampler is named ${JSON.stringify(
-          entry.name,
-        )}, so this process samples nothing for it. Check the name, ` +
+        () =>
+          `[HireFire] No config.dyno sampler is named ${JSON.stringify(
+            entry.name,
+          )}, so this process samples nothing for it. Check the name, ` +
           "or select an adapter for it in the HireFire UI.",
       )
     }
@@ -86,7 +87,8 @@ class Sampler {
         "warn",
         "plan_override",
         entry.name,
-        `[HireFire] A HireFire UI adapter is configured for ${name}, so ` +
+        () =>
+          `[HireFire] A HireFire UI adapter is configured for ${name}, so ` +
           `config.dyno(${name}) with a local sampler is ignored. You can ` +
           "remove that local configuration. The UI adapter is used instead.",
       )
@@ -96,7 +98,8 @@ class Sampler {
         "error",
         "queues_truncated",
         entry.name,
-        `[HireFire] Plan queue list for ${name} truncated to ${Plan.MAX_QUEUES} names.`,
+        () =>
+          `[HireFire] Plan queue list for ${name} truncated to ${Plan.MAX_QUEUES} names.`,
       )
     }
 

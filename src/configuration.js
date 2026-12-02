@@ -128,7 +128,8 @@ class Configuration {
       "warn",
       "plain_http_data_url",
       null,
-      "[HireFire] HIREFIRE_DATA_URL uses http, so the HireFire token " +
+      () =>
+        "[HireFire] HIREFIRE_DATA_URL uses http, so the HireFire token " +
         `is sent to ${host} in clear text. Use an https URL.`,
     )
   }
@@ -157,7 +158,8 @@ class Configuration {
       "error",
       "identity_name_too_long",
       null,
-      `[HireFire] Process identity exceeds ${MAX_NAME_BYTES} bytes ` +
+      () =>
+        `[HireFire] Process identity exceeds ${MAX_NAME_BYTES} bytes ` +
         `(${Buffer.byteLength(
           name,
         )}). Metrics under this identity are disabled until the name is shortened.`,
@@ -169,7 +171,8 @@ class Configuration {
       "warn",
       "bare_web_dyno",
       null,
-      '[HireFire] config.dyno("web") is deprecated. It does nothing. ' +
+      () =>
+        '[HireFire] config.dyno("web") is deprecated. It does nothing. ' +
         "Request queue time is sampled automatically from HTTP traffic. You can remove this " +
         "line. Leaving it does not break anything.",
     )
@@ -180,7 +183,8 @@ class Configuration {
       "warn",
       "rqt_unresolved",
       null,
-      "[HireFire] Request queue time samples dropped: process identity " +
+      () =>
+        "[HireFire] Request queue time samples dropped: process identity " +
         "is unresolved. Set HIREFIRE_SERVICE_NAME or DYNO.",
     )
   }
@@ -191,7 +195,8 @@ class Configuration {
       "warn",
       "heroku_conflict",
       null,
-      `[HireFire] HIREFIRE_SERVICE_NAME (${Identity.explicit()}) does not ` +
+      () =>
+        `[HireFire] HIREFIRE_SERVICE_NAME (${Identity.explicit()}) does not ` +
         `match the Heroku DYNO prefix (${Identity.herokuDyno()}). Heroku config vars ` +
         `are app-wide, so this makes every dyno identify as the same name. Set it inline per ` +
         `process in the Procfile, or unset it to use automatic detection.`,
@@ -203,7 +208,8 @@ class Configuration {
       "warn",
       "cpu_unresolved",
       null,
-      "[HireFire] CPU metrics disabled: process identity is unresolved. " +
+      () =>
+        "[HireFire] CPU metrics disabled: process identity is unresolved. " +
         "Set HIREFIRE_SERVICE_NAME or DYNO.",
     )
   }
