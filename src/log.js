@@ -10,14 +10,38 @@ function escape(character) {
   )
 }
 
-function formatError(error) {
+function unnamedClass(error) {
+  if (error?.toString !== Error.prototype.toString) return null
+
+  const type = Object.getPrototypeOf(error)
+  const named = Object.hasOwn(error, "name") || Object.hasOwn(type, "name")
+  return named ? null : type.constructor.name
+}
+
+function className(error) {
   try {
-    return String(error)
-      .replace(/(:\/\/)[^\s]*@/g, "$1***@")
-      .replace(/(?! )[\p{C}\p{Z}]/gu, escape)
+    const name = error.constructor.name
+    return typeof name === "string" && name !== "" ? name : typeof error
   } catch {
-    return `an error that cannot be shown (${typeof error})`
+    return typeof error
   }
+}
+
+function describe(error) {
+  try {
+    const name = unnamedClass(error)
+    return name
+      ? Error.prototype.toString.call({ name, message: error.message })
+      : String(error)
+  } catch {
+    return `an error that cannot be shown (${className(error)})`
+  }
+}
+
+function formatError(error) {
+  return describe(error)
+    .replace(/(:\/\/)[^\s]*@/g, "$1***@")
+    .replace(/(?! )[\p{C}\p{Z}]/gu, escape)
 }
 
 function verbose() {

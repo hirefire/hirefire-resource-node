@@ -60,6 +60,51 @@ describe("safeLog", () => {
     expect(safeLog.formatError(undefined)).toBe("undefined")
   })
 
+  test("formatError names the class of an error that sets no name of its own", () => {
+    class DeepError extends Error {}
+    class DeeperError extends TypeError {}
+
+    expect(safeLog.formatError(new DeepError("bad"))).toBe("DeepError: bad")
+    expect(safeLog.formatError(new DeeperError("bad"))).toBe("DeeperError: bad")
+    expect(safeLog.formatError(new DeepError())).toBe("DeepError")
+    expect(safeLog.formatError(new (class extends Error {})("bad"))).toBe(
+      "Error: bad",
+    )
+  })
+
+  test("formatError keeps the name that an error or its class sets", () => {
+    class NamedError extends Error {
+      constructor(message) {
+        super(message)
+        this.name = "Named"
+      }
+    }
+    class ChildError extends NamedError {}
+    class LabelledError extends Error {}
+    LabelledError.prototype.name = "Labelled"
+    class TextError extends Error {
+      get name() {
+        return "Text"
+      }
+
+      toString() {
+        return `${this.name} [E1]: ${this.message}`
+      }
+    }
+    class CodedError extends Error {
+      toString() {
+        return `${this.name} [E2]: ${this.message}`
+      }
+    }
+
+    expect(safeLog.formatError(new NamedError("bad"))).toBe("Named: bad")
+    expect(safeLog.formatError(new ChildError("bad"))).toBe("Named: bad")
+    expect(safeLog.formatError(new LabelledError("bad"))).toBe("Labelled: bad")
+    expect(safeLog.formatError(new TextError("bad"))).toBe("Text [E1]: bad")
+    expect(safeLog.formatError(new CodedError("bad"))).toBe("Error [E2]: bad")
+    expect(safeLog.formatError(new Error("bad"))).toBe("Error: bad")
+  })
+
   test.each([
     ["a line feed", "first\nsecond", "first\\nsecond"],
     ["a carriage return", "first\r\nsecond", "first\\r\\nsecond"],
@@ -110,13 +155,44 @@ describe("safeLog", () => {
     })
 
     expect(safeLog.formatError(unreadable)).toBe(
-      "an error that cannot be shown (object)",
+      "an error that cannot be shown (Object)",
     )
+    expect(safeLog.formatError(error)).toBe(
+      "an error that cannot be shown (Error)",
+    )
+  })
+
+  test("formatError names the type of a value whose class cannot be read", () => {
+    const closed = new Proxy(
+      {},
+      {
+        get() {
+          throw new Error("no property")
+        },
+      },
+    )
+    const nameless = Object.create(null, {
+      constructor: { value: { name: "" } },
+    })
+
     expect(safeLog.formatError(Object.create(null))).toBe(
       "an error that cannot be shown (object)",
     )
-    expect(safeLog.formatError(error)).toBe(
+    expect(safeLog.formatError(closed)).toBe(
       "an error that cannot be shown (object)",
+    )
+    expect(safeLog.formatError(nameless)).toBe(
+      "an error that cannot be shown (object)",
+    )
+  })
+
+  test("formatError writes the class of a value that cannot be shown on one line", () => {
+    const odd = Object.create(null, {
+      constructor: { value: { name: "Odd\nClass" } },
+    })
+
+    expect(safeLog.formatError(odd)).toBe(
+      "an error that cannot be shown (Odd\\nClass)",
     )
   })
 
