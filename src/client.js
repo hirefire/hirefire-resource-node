@@ -118,7 +118,7 @@ class Client {
     ).unref()
     const options = {
       method: "POST",
-      hostname: uri.hostname,
+      hostname: uri.hostname.replace(/^\[|\]$/g, ""),
       port: uri.port,
       path: uri.pathname + uri.search,
       headers: { "User-Agent": USER_AGENT, ...headers },

@@ -251,6 +251,22 @@ describe("Client", () => {
     expect(scope.isDone()).toBe(true)
   })
 
+  test("a data url with an IPv6 address connects to the address without its brackets", async () => {
+    process.env.HIREFIRE_DATA_URL = "http://[::1]:9999"
+    const request = jest.spyOn(http, "request").mockImplementation(() => {
+      throw new Error("no connection in this test")
+    })
+
+    await expect(client.submitSamples(BODY)).rejects.toThrow(
+      "no connection in this test",
+    )
+
+    expect(request.mock.calls[0][0]).toMatchObject({
+      hostname: "::1",
+      port: "9999",
+    })
+  })
+
   test("request lease sends the agent header", async () => {
     let sentAgent = "unset"
     const scope = nock(BASE)
