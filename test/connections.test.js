@@ -1,4 +1,4 @@
-const { local, capture } = require("./support")
+const { local, capture, fromClient } = require("./support")
 const HireFire = require("../src")
 const Dispatcher = require("../src/dispatcher")
 
@@ -21,7 +21,12 @@ describe("the connections of a client", () => {
     paths = []
     delay = 0
     const server = await local((request, response) => {
-      paths.push(request.url)
+      const socket = request.socket
+      if (fromClient(request)) paths.push(request.url)
+      if (fromClient(request) && !sockets.has(socket)) {
+        sockets.add(socket)
+        socket.on("close", () => sockets.delete(socket))
+      }
       request.resume().on("end", () => {
         setTimeout(() => {
           response.writeHead(200, { "HireFire-Lease-Granted": "false" })
@@ -30,10 +35,6 @@ describe("the connections of a client", () => {
       })
     })
     server.keepAliveTimeout = 60_000
-    server.on("connection", (socket) => {
-      sockets.add(socket)
-      socket.on("close", () => sockets.delete(socket))
-    })
 
     process.env.HIREFIRE_TOKEN = "test-token-value"
     process.env.HIREFIRE_DATA_URL = `http://127.0.0.1:${server.address().port}`

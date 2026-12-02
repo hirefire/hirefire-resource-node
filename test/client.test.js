@@ -4,6 +4,7 @@ const { EventEmitter } = require("events")
 const nock = require("nock")
 const { Client, RequestError } = require("../src/client")
 const VERSION = require("../src/version")
+const { fromClient } = require("./support")
 
 const BASE = "https://data.hirefire.io"
 const BODY = '[{"name":"web","metrics":{"rqt":{"1000":[]}}}]'
@@ -347,21 +348,33 @@ describe("Client", () => {
 describe("Client (persistent connection)", () => {
   let server
   let connections = new Set()
+  let opened = 0
 
   async function listen(handler) {
     connections = new Set()
-    server = http.createServer(handler)
-    server.on("connection", (socket) => {
-      connections.add(socket)
-      socket.on("close", () => connections.delete(socket))
+    opened = 0
+    server = http.createServer((request, response) => {
+      if (!fromClient(request)) {
+        response.writeHead(404, { Connection: "close" }).end()
+        return
+      }
+      const socket = request.socket
+      if (!connections.has(socket)) {
+        opened += 1
+        connections.add(socket)
+        socket.on("close", () => connections.delete(socket))
+      }
+      handler(request, response)
     })
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
     process.env.HIREFIRE_DATA_URL = `http://127.0.0.1:${server.address().port}`
   }
 
   afterEach(async () => {
-    for (const socket of connections) socket.destroy()
-    if (server) await new Promise((resolve) => server.close(resolve))
+    if (server) {
+      server.closeAllConnections()
+      await new Promise((resolve) => server.close(resolve))
+    }
     server = undefined
   })
 
@@ -418,7 +431,12 @@ describe("Client (persistent connection)", () => {
       socket.on("data", (chunk) => {
         buffer += chunk.toString()
         while (buffer.includes("\r\n\r\n")) {
-          buffer = buffer.slice(buffer.indexOf("\r\n\r\n") + 4)
+          const head = buffer.slice(0, buffer.indexOf("\r\n\r\n"))
+          buffer = buffer.slice(head.length + 4)
+          if (!/^hirefire-token:/im.test(head)) {
+            socket.end("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n")
+            return
+          }
           requests += 1
           socket.write(
             requests === 2
@@ -631,11 +649,7 @@ describe("Client (persistent connection)", () => {
   })
 
   test("two requests at once share one connection", async () => {
-    let opened = 0
     await listen((req, res) => req.resume().on("end", () => res.end()))
-    server.on("connection", () => {
-      opened += 1
-    })
     const client = new Client({ token: "t" })
 
     await Promise.all([

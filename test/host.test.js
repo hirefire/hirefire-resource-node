@@ -4,6 +4,7 @@ const path = require("path")
 const { execFile } = require("child_process")
 const { Worker } = require("worker_threads")
 const Host = require("../src/host")
+const { fromClient } = require("./support")
 
 function run(...args) {
   return runFixture("report.js", ...args)
@@ -109,7 +110,7 @@ describe("Host", () => {
     async function runAgainstServer(name) {
       const paths = new Set()
       const server = http.createServer((request, response) => {
-        paths.add(request.url)
+        if (fromClient(request)) paths.add(request.url)
         request.resume().on("end", () => {
           response.writeHead(200, {
             "HireFire-Lease": "granted",

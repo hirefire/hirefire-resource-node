@@ -61,6 +61,10 @@ async function closeServers() {
   servers.clear()
 }
 
+function fromClient(request) {
+  return "hirefire-token" in request.headers
+}
+
 function silentLogger() {
   return { info() {}, warn() {}, error() {}, log() {} }
 }
@@ -122,4 +126,11 @@ afterEach(async () => {
   await resetState()
 })
 
-module.exports = { silentLogger, freezeTime, local, planAdapter, capture }
+module.exports = {
+  silentLogger,
+  freezeTime,
+  local,
+  fromClient,
+  planAdapter,
+  capture,
+}
