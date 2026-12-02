@@ -76,6 +76,8 @@ Requires [Docker](https://www.docker.com/), [mise](https://mise.jdx.dev/), and `
 - Run `bin/setup` to prepare the environment.
 - Run `bin/services up` / `bin/services down` to start / stop Redis and PostgreSQL.
 - See `npm run` for common tasks (`npm run check`, `npm run format`, `npm test`, `npm run test:core`).
+- Run `npm run coverage` to run every cell with line and branch coverage. It prints the merged totals per file.
+- See [`tools/README.md`](tools/README.md) for the checks beyond the test suite: mutation testing, the fault runs, the soak, and the golden copies of the public API and the wire requests.
 
 ## Release
 
