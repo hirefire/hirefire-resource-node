@@ -58,6 +58,17 @@ The package ships `.d.ts` declarations for TypeScript consumers. Under native ES
 
 Changelog lives in [CHANGELOG.md](CHANGELOG.md). Setup instructions for supported web frameworks and worker libraries are provided in the HireFire UI during installation.
 
+## Upgrading from 1.x
+
+Version 2.0 pushes metrics to HireFire, where 1.x answered a poll. The app sends them to `data.hirefire.io` over HTTPS, so a network policy that limits outbound traffic has to allow that host.
+
+- **Requirements:** Node.js 20 or later. Next.js 15.5 or later, on the Node.js middleware runtime. BullMQ samples need the `ioredis` package of the app.
+- **Required changes:** A `HireFire.configure` callback has to be synchronous.
+- **Lines that can go:** `config.dyno("web")` without a sampler, which does nothing now. The `connectionOptions.tls` setting that 1.x needed for BullMQ samples on Heroku. The `fastify-plugin` package, when the app installed it for the HireFire plugin alone.
+- **Metrics that read differently:** BullMQ `jobQueueSize` counts prioritized jobs, and leaves out the waiting jobs of a paused queue.
+
+Every change is listed in [CHANGELOG.md](CHANGELOG.md).
+
 ## Development
 
 Requires [Docker](https://www.docker.com/), [mise](https://mise.jdx.dev/), and `jq` (matrix scripts). Redis (BullMQ / classic Bull) and PostgreSQL (pg-boss) for the macro tests run in containers, and mise installs the pinned Node.js versions from `.tool-versions`. `bin/services up` starts them on Docker-assigned free host ports recorded in a git-ignored `.env` (read by the test suite). `bin/services down` stops them and removes `.env`. Because the ports are assigned fresh at startup, multiple worktrees can run side by side without conflicting with each other or with any system-wide databases.
