@@ -83,10 +83,9 @@ const Usage = {
       .trim()
       .split(/\s+/)
 
-    const utime = parseInt(fields[11], 10)
-    const stime = parseInt(fields[12], 10)
-    return Number.isFinite(utime) && Number.isFinite(stime)
-      ? utime + stime
+    const ticks = fields.slice(11, 15).map((field) => parseInt(field, 10))
+    return ticks.length === 4 && ticks.every(Number.isFinite)
+      ? ticks.reduce((sum, tick) => sum + tick, 0)
       : null
   },
 

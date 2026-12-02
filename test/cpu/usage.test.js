@@ -174,10 +174,28 @@ describe("CPU.Usage", () => {
       expect(Usage.statTicks("1 (ruby) S 0 0 0 0 0 0 0 0 0 0 500")).toBeNull()
     })
 
-    test("stat ticks reads a line that ends with the system time", () => {
-      expect(Usage.statTicks("1 (ruby) S 0 0 0 0 0 0 0 0 0 0 500 250")).toBe(
-        750,
-      )
+    test("stat ticks needs the times of the process and of its children", () => {
+      expect(
+        Usage.statTicks("1 (ruby) S 0 1 1 0 -1 0 0 0 0 0 500 250"),
+      ).toBeNull()
+      expect(
+        Usage.statTicks("1 (ruby) S 0 1 1 0 -1 0 0 0 0 0 500 250 4000"),
+      ).toBeNull()
+      expect(
+        Usage.statTicks("1 (ruby) S 0 1 1 0 -1 0 0 0 0 0 500 250 ghi 0 20"),
+      ).toBeNull()
+      expect(
+        Usage.statTicks("1 (ruby) S 0 1 1 0 -1 0 0 0 0 0 500 250 0 jkl 20"),
+      ).toBeNull()
+      expect(
+        Usage.statTicks("1 (ruby) S 0 1 1 0 -1 0 0 0 0 0 500 250 0 0"),
+      ).toBe(750)
+    })
+
+    test("stat ticks counts the time of children the process waited for", () => {
+      const line =
+        "7 (bull worker) S 1 1 1 0 -1 0 0 0 0 0 500 250 4000 300 20 0 1 0 100 0 0"
+      expect(Usage.statTicks(line)).toBe(5050)
     })
 
     test("stat ticks returns null for a truncated line", () => {

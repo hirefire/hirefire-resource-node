@@ -142,7 +142,7 @@ describe("CPU.Usage platform goldens", () => {
 
     const { seconds, source } = Usage.reading()
     expect(source).toBe("proc")
-    expect(seconds).toBeCloseTo(52.88, 4)
+    expect(seconds).toBeCloseTo(53.13, 4)
   })
 
   test("cedar oneoff zero tick ps run stays on proc", () => {
