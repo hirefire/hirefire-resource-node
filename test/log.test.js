@@ -60,6 +60,42 @@ describe("safeLog", () => {
     expect(safeLog.formatError(undefined)).toBe("undefined")
   })
 
+  test.each([
+    ["a line feed", "first\nsecond", "first\\nsecond"],
+    ["a carriage return", "first\r\nsecond", "first\\r\\nsecond"],
+    ["a tab", "first\tsecond", "first\\tsecond"],
+    [
+      "a control character",
+      "a\x00b\x1bc\x7fd\x85e",
+      "a\\x00b\\x1bc\\x7fd\\x85e",
+    ],
+    ["a separator below U+0100", "a b", "a\\xa0b"],
+    ["a format character below U+0100", "a­b", "a\\xadb"],
+    ["a line separator", "a b c", "a\\u2028b\\u2029c"],
+    ["a format character", "a​b﻿c", "a\\u200bb\\ufeffc"],
+    ["a wide space", "a　b", "a\\u3000b"],
+    ["half of a surrogate pair", "a\ud800b", "a\\ud800b"],
+    ["a private use character", "ab", "a\\ue000b"],
+    ["a character past U+FFFF", "a\u{e0001}b", "a\\U000e0001b"],
+    ["the last code point", "a\u{10ffff}b", "a\\U0010ffffb"],
+  ])("formatError writes %s as an escape", (_, message, expected) => {
+    expect(safeLog.formatError(message)).toBe(expected)
+  })
+
+  test("formatError keeps the space and every character that can be printed", () => {
+    const text = "a b\\n c é 日本 \u{1f600} ~"
+
+    expect(safeLog.formatError(text)).toBe(text)
+  })
+
+  test("formatError hides the credentials before it escapes", () => {
+    expect(
+      safeLog.formatError(
+        new Error("redis://user:secret@host:6379\nredis down"),
+      ),
+    ).toBe("Error: redis://***@host:6379\\nredis down")
+  })
+
   test("formatError does not throw for a value that cannot be shown", () => {
     const unreadable = {
       toString() {
