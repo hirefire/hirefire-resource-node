@@ -81,6 +81,16 @@ if (forbidden.length) {
   fail(`packed tarball has forbidden path(s):\n${forbidden.join("\n")}`)
 }
 
+const unexpected = files.filter(
+  (file) =>
+    !/^(src\/.+\.js|types\/.+\.d\.ts|README\.md|CHANGELOG\.md|LICENSE|package\.json)$/.test(
+      String(file).replace(/^\.\//, ""),
+    ),
+)
+if (unexpected.length) {
+  fail(`packed tarball has unexpected path(s):\n${unexpected.join("\n")}`)
+}
+
 const missing = [...required].filter(
   (rel) => !fileSet.has(rel) && !fileSet.has(`./${rel}`),
 )
