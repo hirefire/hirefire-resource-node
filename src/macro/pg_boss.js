@@ -13,9 +13,6 @@ const SAMPLE_POOL_OPTIONS = {
 }
 
 const COLUMNS = ["blocked", "expire_in", "expire_seconds", "heartbeat_seconds"]
-// pg-boss 12.40 and later keep the pause of a queue in this column, null while
-// the queue runs. The queue table also has columns named like those of the job
-// table, so the key names its table.
 const PAUSED_ON = "queue.paused_on"
 const COLUMNS_TTL = 60
 
@@ -149,9 +146,6 @@ function isQueryable(value) {
   )
 }
 
-// A paused queue's waiting jobs leave the latency and the size, and so do its
-// active jobs past their expiry, which otherwise count as waiting. Its running
-// jobs keep counting until they finish.
 function conditions(columns, schema) {
   const waiting = [`state < 'active'`, `start_after <= now()`]
   if (columns.has("blocked")) waiting.push(`NOT blocked`)
