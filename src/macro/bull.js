@@ -22,14 +22,20 @@ async function jobQueueSize(...args) {
       pipeline.llen(`${key}wait`)
       pipeline.llen(`${key}paused`)
       pipeline.zcount(`${key}delayed`, "-inf", due)
+      pipeline.exists(`${key}meta-paused`)
       activity(pipeline, key)
     },
-    ([wait, paused, delayed, [active, running]]) =>
-      Number(wait) +
-      Number(paused) +
-      Number(delayed) +
-      Number(active) -
-      (skipWorking ? Number(running) : 0),
+    ([wait, paused, delayed, pause, [active, running]]) => {
+      if (Number(pause) === 1) return skipWorking ? 0 : Number(running)
+
+      return (
+        Number(wait) +
+        Number(paused) +
+        Number(delayed) +
+        Number(active) -
+        (skipWorking ? Number(running) : 0)
+      )
+    },
   )
 }
 

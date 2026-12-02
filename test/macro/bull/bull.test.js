@@ -47,6 +47,32 @@ describe("Bull", () => {
     for (const id of ids) await redis.set(`bull:${queue}:${id}:lock`, "token")
   }
 
+  async function planSample(library, options) {
+    const configuration = new Configuration()
+    configuration.logger = { info() {}, warn() {}, error: jest.fn() }
+    const variable = `HIREFIRE_${library.toUpperCase()}_URL`
+    const prev = process.env[variable]
+    process.env[variable] = redisURL
+    try {
+      await new Sampler(configuration).round(
+        [
+          {
+            name: "worker",
+            adapter: library,
+            strategy: "jqs",
+            queues: ["default"],
+            options,
+          },
+        ],
+        () => true,
+      )
+      return configuration.buffer.flush().worker
+    } finally {
+      if (prev === undefined) delete process.env[variable]
+      else process.env[variable] = prev
+    }
+  }
+
   afterEach(async () => {
     jest.useRealTimers()
     try {
@@ -330,14 +356,85 @@ describe("Bull", () => {
     expect(await jobQueueSize({ connection: redisURL })).toBe(3)
   })
 
-  test("jobQueueSize includes globally paused jobs", async () => {
+  test("a globally paused queue counts none of its waiting jobs", async () => {
     await defaultQueue.add({})
+    await defaultQueue.add({}, { priority: 2 })
+    await redis.zadd("bull:default:delayed", 4096, "due-1")
+    await mailerQueue.add({})
+    await defaultQueue.pause()
+    await defaultQueue.add({})
+    expect(await redis.llen("bull:default:paused")).toBe(3)
+
+    expect(await jobQueueSize("default", { connection: redisURL })).toBe(0)
+    expect(
+      await jobQueueSize("default", {
+        connection: redisURL,
+        skipWorking: true,
+      }),
+    ).toBe(0)
+    expect(await jobQueueSize("mailer", { connection: redisURL })).toBe(1)
+    expect(
+      await jobQueueSize("default", "mailer", { connection: redisURL }),
+    ).toBe(1)
+    expect(await jobQueueSize({ connection: redisURL })).toBe(1)
+
+    await defaultQueue.resume()
+    expect(await jobQueueSize("default", { connection: redisURL })).toBe(4)
+  })
+
+  test("a globally paused queue still counts its running jobs", async () => {
+    await running("default", "r1")
     await defaultQueue.add({})
     await defaultQueue.pause()
-    expect(await redis.llen("bull:default:paused")).toBe(2)
-    expect(await redis.llen("bull:default:wait")).toBe(0)
-    expect(await jobQueueSize("default", { connection: redisURL })).toBe(2)
+
+    expect(await jobQueueSize("default", { connection: redisURL })).toBe(1)
+    expect(await jobQueueWorking("default", { connection: redisURL })).toBe(1)
+    expect(
+      await jobQueueSize("default", {
+        connection: redisURL,
+        skipWorking: true,
+      }),
+    ).toBe(0)
+  })
+
+  test("the job of a worker that is gone leaves with the pause", async () => {
+    await redis.lpush("bull:default:active", "orphan")
+    await defaultQueue.pause()
+
+    expect(await jobQueueSize("default", { connection: redisURL })).toBe(0)
+    expect(await jobQueueWorking("default", { connection: redisURL })).toBe(0)
+  })
+
+  test("an all-queues call finds a paused queue by its running jobs alone", async () => {
+    await running("default", "r1")
+    await defaultQueue.pause()
+    await mailerQueue.add({})
+
     expect(await jobQueueSize({ connection: redisURL })).toBe(2)
+    expect(
+      await jobQueueSize({ connection: redisURL, skipWorking: true }),
+    ).toBe(1)
+    expect(await jobQueueWorking({ connection: redisURL })).toBe(1)
+  })
+
+  test("a local pause does not pause the queue", async () => {
+    await defaultQueue.pause(true)
+    await defaultQueue.add({})
+    expect(await jobQueueSize("default", { connection: redisURL })).toBe(1)
+  })
+
+  test("plan execute bull jqs on a paused queue records its running jobs alone", async () => {
+    await running("default", "r1")
+    await defaultQueue.add({})
+    await defaultQueue.pause()
+
+    const counted = await planSample("bull", {})
+    expect(Object.values(counted.jqs)[0]).toBe(1)
+    expect(counted.wrk).toBeUndefined()
+
+    const waiting = await planSample("bull", { skip_working: true })
+    expect(Object.values(waiting.jqs)[0]).toBe(0)
+    expect(Object.values(waiting.wrk)[0]).toBe(1)
   })
 
   test("jobQueueSize does not subtract wait markers (classic Bull has none)", async () => {
@@ -506,7 +603,7 @@ describe("Bull", () => {
     expect(await jobQueueSize("default", { connection: redisURL })).toBe(0)
   })
 
-  test("jobQueueSize counts priority jobs once after global pause", async () => {
+  test("jobQueueSize counts priority jobs once after a global pause and a resume", async () => {
     await defaultQueue.add({}, { priority: 1 })
     await defaultQueue.add({}, { priority: 5 })
     await defaultQueue.add({})
@@ -514,6 +611,8 @@ describe("Bull", () => {
     expect(await redis.llen("bull:default:wait")).toBe(0)
     expect(await redis.llen("bull:default:paused")).toBe(3)
     expect(await redis.zcard("bull:default:priority")).toBe(2)
+    expect(await jobQueueSize("default", { connection: redisURL })).toBe(0)
+    await defaultQueue.resume()
     expect(await jobQueueSize("default", { connection: redisURL })).toBe(3)
   })
 
