@@ -21,7 +21,6 @@ Run every script from the repository root with the first Node.js of `.tool-versi
 | `bin/long-runs`         | Runs the matrix, the reruns, the mutation run, the faults, the soak, and the hosts in order, and writes each exit code to a file. `TOOLS_MATRIX_RUNS` sets the number of matrix runs |
 | `bin/compare-passes`    | Prints what differs between the results of two passes of the long runs                                                                                                               |
 | `bin/gate`              | Runs the matrix and `npm run check`, the two checks that come before a commit                                                                                                        |
-| `bin/check-fixes`       | Checks the status table of a fix pass in the canon against the commit log. `bin/fixes-report` prints every check of its closing report with the output                               |
 | `bin/mutate-again`      | Runs the changes that ended differently in two passes again, one at a time. `bin/mutation-settle` applies the outcome to the record                                                  |
 | `bin/public-api`        | Writes the names the code exports and the type files declare, or checks them with `--check`. `bin/public-api-diff` lists what changed since a commit                                 |
 | `bin/wire-goldens`      | Captures the ingest and lease requests, or checks them with `--check`. `bin/wire-compare` compares them with Ruby                                                                    |
@@ -41,7 +40,7 @@ Run every script from the repository root with the first Node.js of `.tool-versi
 
 ## Results
 
-No result is committed to this repository. Results worth keeping are stored in the canon, under `hirefire-resource/node-audit/results/`, through `bin/keep-results`, which removes the paths of the machine.
+No result is committed to this repository. Every script writes under `tools/results/`, which git ignores.
 
 ## Throwaway copies
 
