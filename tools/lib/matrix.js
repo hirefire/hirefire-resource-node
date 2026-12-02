@@ -113,7 +113,6 @@ async function runCell(lane, cell, options) {
       )}`,
     )
   }
-  if (options.extra) args.push(...options.extra)
   const guard = path.join(options.directory, "net", `${id}.txt`)
   fs.mkdirSync(path.dirname(guard), { recursive: true })
   fs.rmSync(guard, { force: true })
@@ -187,4 +186,4 @@ async function runCell(lane, cell, options) {
   }
 }
 
-module.exports = { cells, cellId, run, prepareLane, runCell, patchRunCell }
+module.exports = { cells, cellId, prepareLane, runCell }
