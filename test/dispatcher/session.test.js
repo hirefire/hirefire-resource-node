@@ -382,6 +382,71 @@ describe("Session", () => {
     freezeTime(1000)
     await session.report()
 
+    expect(logger.error.mock.calls).toEqual([
+      ["[HireFire] CPU sample error: Error: boom"],
+    ])
+    expect(bodies).toHaveLength(1)
+  })
+
+  test("a CPU that cannot be read pass after pass is logged once a minute with a count, and so is the first pass that reads it again", async () => {
+    captureIngestBodies()
+    const reading = jest.spyOn(Usage, "reading").mockImplementation(() => {
+      throw new Error("boom")
+    })
+    const session = configureWebOnly()
+
+    for (const second of [1000, 1001, 1059, 1060]) {
+      freezeTime(second)
+      await session.report()
+    }
+    reading.mockReturnValue({ seconds: null, source: null })
+    await session.report()
+    await session.report()
+
+    expect(logger.error.mock.calls).toEqual([
+      ["[HireFire] CPU sample error: Error: boom"],
+      ["[HireFire] CPU sample error: Error: boom (4 failed attempts in a row)"],
+    ])
+    expect(logger.info.mock.calls).toEqual([
+      ["[HireFire] CPU sample recovered after 4 failed attempts."],
+    ])
+  })
+
+  test("a pass in which one CPU source fails reads the others and counts as one failure", async () => {
+    captureIngestBodies()
+    const sources = ["first", "second"].map((message) => ({
+      sample: jest.fn(() => {
+        throw new Error(message)
+      }),
+    }))
+    sources.push({ sample: jest.fn() })
+    jest.spyOn(config(), "activeCpuSources").mockReturnValue(sources)
+    const session = configureWebOnly()
+
+    freezeTime(1000)
+    await session.report()
+    freezeTime(1060)
+    await session.report()
+
+    expect(sources[2].sample).toHaveBeenCalledTimes(2)
+    expect(logger.error.mock.calls).toEqual([
+      ["[HireFire] CPU sample error: Error: first"],
+      [
+        "[HireFire] CPU sample error: Error: first (2 failed attempts in a row)",
+      ],
+    ])
+  })
+
+  test("a pass goes on when the CPU sources cannot be listed, and logs it", async () => {
+    const bodies = captureIngestBodies()
+    jest.spyOn(config(), "activeCpuSources").mockImplementation(() => {
+      throw new Error("boom")
+    })
+    const session = configureWebOnly()
+
+    freezeTime(1000)
+    await session.report()
+
     expect(logger.error.mock.calls).toEqual([["[HireFire] Error: boom"]])
     expect(bodies).toHaveLength(1)
   })

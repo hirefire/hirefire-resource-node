@@ -23,6 +23,7 @@ class Sender {
     this._pendingSampleTrace = null
     this._dispatchFailures = new FailureLog("Dispatch", configuration)
     this._payloadDrops = new FailureLog("Metrics payload", configuration)
+    this._cpuFailures = new FailureLog("CPU sample", configuration)
     this._once = new Once(configuration)
   }
 
@@ -44,9 +45,7 @@ class Sender {
 
   async report() {
     try {
-      for (const source of this._configuration.activeCpuSources()) {
-        source.sample()
-      }
+      this._sampleCpu()
     } catch (error) {
       this._log("error", formatError(error))
     }
@@ -64,6 +63,19 @@ class Sender {
       await this.flush()
     }
     await this.close()
+  }
+
+  _sampleCpu() {
+    const errors = []
+    for (const source of this._configuration.activeCpuSources()) {
+      try {
+        source.sample()
+      } catch (error) {
+        errors.push(error)
+      }
+    }
+    if (errors.length > 0) this._cpuFailures.failed(errors[0])
+    else this._cpuFailures.recovered()
   }
 
   async _dispatchIfDue() {
