@@ -5,7 +5,8 @@ const Dispatcher = require("../src/dispatcher")
 describe("the connections of a client", () => {
   let sockets
   let paths
-  let delay
+  let holding
+  let held
   let lines
 
   async function until(condition) {
@@ -19,19 +20,23 @@ describe("the connections of a client", () => {
   beforeEach(async () => {
     sockets = new Set()
     paths = []
-    delay = 0
+    holding = false
+    held = []
     const server = await local((request, response) => {
+      const client = fromClient(request)
       const socket = request.socket
-      if (fromClient(request)) paths.push(request.url)
-      if (fromClient(request) && !sockets.has(socket)) {
+      const answer = () => {
+        response.writeHead(200, { "HireFire-Lease-Granted": "false" })
+        response.end()
+      }
+      if (client) paths.push(request.url)
+      if (client && !sockets.has(socket)) {
         sockets.add(socket)
         socket.on("close", () => sockets.delete(socket))
       }
       request.resume().on("end", () => {
-        setTimeout(() => {
-          response.writeHead(200, { "HireFire-Lease-Granted": "false" })
-          response.end()
-        }, delay)
+        if (client && holding) held.push(answer)
+        else answer()
       })
     })
     server.keepAliveTimeout = 60_000
@@ -69,17 +74,19 @@ describe("the connections of a client", () => {
 
   test("are closed when the request ends that a stop gave up on", async () => {
     jest.replaceProperty(Dispatcher, "JOIN_TIMEOUT", 0.05)
-    delay = 400
+    holding = true
     HireFire.configuration.buffer.sample("worker", "jqs", 1)
-    await until(() => paths.length === 3)
+    await until(() => held.length === 1)
 
     await dispatcher().stop()
 
+    expect(paths[2]).toBe("/metrics/ingest")
     expect(lines).toContainEqual([
       "warn",
       "[HireFire] The dispatch loop did not stop within 0.05 seconds. The final flush is skipped.",
     ])
     expect(sockets.size).toBeGreaterThan(0)
+    held.forEach((answer) => answer())
     await until(() => sockets.size === 0)
   }, 10_000)
 })
