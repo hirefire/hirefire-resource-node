@@ -3,6 +3,7 @@ jest.mock("ioredis", () => jest.fn())
 const IORedis = require("ioredis")
 const { sample, activity } = require("../../src/macro/helpers/sample_redis")
 const sampleRound = require("../../src/sample_round")
+const { SampleIncompleteError } = require("../../src/errors")
 
 const URL = "redis://127.0.0.1:6379/0"
 const SECURE_URL = "rediss://127.0.0.1:6379/0"
@@ -487,7 +488,10 @@ describe("the Redis sample helper", () => {
     test("is given up after 2 seconds, with an error that asks for queue names", async () => {
       slow(1001)
 
-      await expect(waiting([{ connection: URL }])).rejects.toThrow(
+      const error = await waiting([{ connection: URL }]).catch((error) => error)
+
+      expect(error).toBeInstanceOf(SampleIncompleteError)
+      expect(error.message).toBe(
         "Listing the queues took more than 2 seconds, because the Redis " +
           "database holds many keys. Name the queues of this sample, so " +
           "that the keys are not walked.",

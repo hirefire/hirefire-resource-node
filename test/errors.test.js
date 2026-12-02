@@ -3,6 +3,7 @@ const {
   JobQueueLatencyUnsupportedError,
   MissingSamplerError,
   DuplicateDynoError,
+  SampleIncompleteError,
   jobQueueLatencyUnsupported,
 } = require("../src/errors")
 const Configuration = require("../src/configuration")
@@ -44,6 +45,14 @@ describe("errors", () => {
       expect(Configuration[name]).toBe(ErrorClass)
     },
   )
+
+  test("SampleIncompleteError carries its name and message", () => {
+    const error = new SampleIncompleteError("what went wrong")
+
+    expect(error).toBeInstanceOf(Error)
+    expect(error.name).toBe("SampleIncompleteError")
+    expect(error.message).toBe("what went wrong")
+  })
 
   test("the configuration raises the two errors of the errors module", () => {
     const configuration = new Configuration()

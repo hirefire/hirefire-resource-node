@@ -1,3 +1,4 @@
+const { SampleIncompleteError } = require("../../errors")
 const { load } = require("../../optional")
 const sampleRound = require("../../sample_round")
 const { unpack, normalizeQueues } = require("../../utility")
@@ -109,7 +110,7 @@ async function walk(redis, states) {
 
   do {
     if (performance.now() > deadline) {
-      throw new Error(
+      throw new SampleIncompleteError(
         `Listing the queues took more than ${WALK_BUDGET} seconds, because ` +
           "the Redis database holds many keys. Name the queues of this " +
           "sample, so that the keys are not walked.",

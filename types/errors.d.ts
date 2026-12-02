@@ -10,4 +10,7 @@ export class MissingSamplerError extends Error {
 export class DuplicateDynoError extends Error {
   constructor(message: string)
 }
+export class SampleIncompleteError extends Error {
+  constructor(message: string)
+}
 export function jobQueueLatencyUnsupported(name: string): never

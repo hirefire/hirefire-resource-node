@@ -298,6 +298,13 @@
             "statics": { "public": [], "private": [] },
             "members": { "public": [], "private": [] }
           },
+          "SampleIncompleteError": {
+            "kind": "class",
+            "name": "SampleIncompleteError",
+            "arity": 1,
+            "statics": { "public": [], "private": [] },
+            "members": { "public": [], "private": [] }
+          },
           "jobQueueLatencyUnsupported": {
             "kind": "function",
             "name": "jobQueueLatencyUnsupported",
@@ -349,6 +356,12 @@
           "members": []
         },
         "DuplicateDynoError": {
+          "kinds": ["class"],
+          "exported": true,
+          "statics": [],
+          "members": []
+        },
+        "SampleIncompleteError": {
           "kinds": ["class"],
           "exported": true,
           "statics": [],

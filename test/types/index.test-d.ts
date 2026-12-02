@@ -64,6 +64,7 @@ expectType<typeof errors.MissingSamplerError>(Configuration.MissingSamplerError)
 expectType<typeof errors.DuplicateDynoError>(Configuration.DuplicateDynoError)
 expectType<errors.MissingSamplerError>(new errors.MissingSamplerError("x"))
 expectType<errors.DuplicateDynoError>(new errors.DuplicateDynoError("x"))
+expectType<errors.SampleIncompleteError>(new errors.SampleIncompleteError("x"))
 expectType<typeof Configuration.DuplicateDynoError>(
   Configuration.DuplicateDynoError,
 )

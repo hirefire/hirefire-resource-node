@@ -28,6 +28,13 @@ class DuplicateDynoError extends Error {
   }
 }
 
+class SampleIncompleteError extends Error {
+  constructor(message) {
+    super(message)
+    this.name = "SampleIncompleteError"
+  }
+}
+
 function jobQueueLatencyUnsupported(name) {
   throw new JobQueueLatencyUnsupportedError(name)
 }
@@ -37,5 +44,6 @@ module.exports = {
   JobQueueLatencyUnsupportedError,
   MissingSamplerError,
   DuplicateDynoError,
+  SampleIncompleteError,
   jobQueueLatencyUnsupported,
 }
