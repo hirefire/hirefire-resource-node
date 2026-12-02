@@ -225,8 +225,7 @@ class Client {
     const token = this._configuration.token
     if (!token) {
       throw new RequestError(
-        "HireFire token is not set.\n" +
-          "Set HIREFIRE_TOKEN or config.token to enable metric dispatch.",
+        "HireFire token is not set. Set HIREFIRE_TOKEN or config.token to enable metric dispatch.",
       )
     }
     return { "HireFire-Token": token, "HireFire-Agent": `Node-${VERSION}` }

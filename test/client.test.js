@@ -159,8 +159,7 @@ describe("Client", () => {
     for (const token of [null, ""]) {
       await expect(call(new Client({ token }))).rejects.toThrow(
         new RequestError(
-          "HireFire token is not set.\n" +
-            "Set HIREFIRE_TOKEN or config.token to enable metric dispatch.",
+          "HireFire token is not set. Set HIREFIRE_TOKEN or config.token to enable metric dispatch.",
         ),
       )
     }
