@@ -35,7 +35,14 @@ describeIfPg("pg-boss connection lifecycle", () => {
   let clock = Date.now()
 
   function columns(...names) {
-    return { rows: names.map((name) => ({ column_name: name })) }
+    return {
+      rows: names.map((name) => {
+        const [table, column] = name.includes(".")
+          ? name.split(".")
+          : ["job", name]
+        return { table_name: table, column_name: column }
+      }),
+    }
   }
 
   beforeEach(() => {
@@ -362,6 +369,81 @@ describeIfPg("pg-boss connection lifecycle", () => {
 
       expect(whereClause(query.mock.calls[1][0])).toBe(
         `(${waiting}) OR (state = 'active' AND (${dead}))`,
+      )
+    })
+  })
+
+  describe("a queue table with paused_on", () => {
+    const dead = "started_on + expire_seconds * interval '1 second' < now()"
+    const unpaused =
+      "name NOT IN (SELECT name FROM pgboss.queue WHERE paused_on IS NOT NULL)"
+    const waiting = `state < 'active' AND start_after <= now() AND ${unpaused}`
+    const orphaned = `(state = 'active' AND (${dead}) AND ${unpaused})`
+    const running = `state = 'active' AND (${dead}) IS NOT TRUE`
+    const options = {
+      connection: "postgres://localhost/paused",
+      schema: "pgboss",
+    }
+
+    function jobWhere(sql) {
+      return sql
+        .replace(/\s+/g, " ")
+        .split(" FROM pgboss.job WHERE ")[1]
+        .split(" ORDER BY ")[0]
+        .trim()
+    }
+
+    beforeEach(() => {
+      query.mockResolvedValueOnce(columns("expire_seconds", "queue.paused_on"))
+    })
+
+    test("reads the pause column from the queue table and the others from the job table", async () => {
+      query.mockResolvedValueOnce({ rows: [{ job_queue_size: "0" }] })
+
+      await jobQueueSize(options)
+
+      expect(query.mock.calls[0][0].replace(/\s+/g, " ")).toContain(
+        "(table_name = 'job' AND column_name = ANY($2::text[])) OR (table_name = 'queue' AND column_name = 'paused_on')",
+      )
+    })
+
+    test("leaves the waiting and orphaned rows of a paused queue out of a size without running jobs", async () => {
+      query.mockResolvedValueOnce({ rows: [{ job_queue_size: "0" }] })
+
+      await jobQueueSize({ ...options, skipWorking: true })
+
+      expect(jobWhere(query.mock.calls[1][0])).toBe(
+        `(${waiting}) OR ${orphaned}`,
+      )
+    })
+
+    test("keeps the running rows of a paused queue in a size with running jobs", async () => {
+      query.mockResolvedValueOnce({ rows: [{ job_queue_size: "0" }] })
+
+      await jobQueueSize("email", options)
+
+      expect(jobWhere(query.mock.calls[1][0])).toBe(
+        `((${waiting}) OR ${orphaned} OR (${running})) AND name = ANY($1::text[])`,
+      )
+    })
+
+    test("keeps the running rows of a paused queue in the running count", async () => {
+      query.mockResolvedValueOnce({ rows: [{ job_queue_working: "0" }] })
+
+      await jobQueueWorking("email", options)
+
+      expect(jobWhere(query.mock.calls[1][0])).toBe(
+        `(${running}) AND name = ANY($1::text[])`,
+      )
+    })
+
+    test("leaves the waiting and orphaned rows of a paused queue out of the latency", async () => {
+      query.mockResolvedValueOnce({ rows: [] })
+
+      await jobQueueLatency(options)
+
+      expect(jobWhere(query.mock.calls[1][0])).toBe(
+        `(${waiting}) OR ${orphaned}`,
       )
     })
   })

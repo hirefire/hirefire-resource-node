@@ -13,6 +13,10 @@ const SAMPLE_POOL_OPTIONS = {
 }
 
 const COLUMNS = ["blocked", "expire_in", "expire_seconds", "heartbeat_seconds"]
+// pg-boss 12.40 and later keep the pause of a queue in this column, null while
+// the queue runs. The queue table also has columns named like those of the job
+// table, so the key names its table.
+const PAUSED_ON = "queue.paused_on"
 const COLUMNS_TTL = 60
 
 const columnsCache = new Map()
@@ -22,8 +26,8 @@ let connectionIdSeq = 0
 async function jobQueueSize(...args) {
   const { skipWorking } = unpack(args).options
   return withConnection(args, async (client, queues, schema, columns) => {
-    const { waiting, orphaned } = conditions(columns)
-    const counted = either(waiting, skipWorking ? orphaned : `state = 'active'`)
+    const { waiting, orphaned, active } = conditions(columns, schema)
+    const counted = either(waiting, skipWorking ? orphaned : active)
     const sql = `
       SELECT COUNT(*)::bigint AS job_queue_size
       FROM ${schema}.job
@@ -37,7 +41,7 @@ async function jobQueueSize(...args) {
 
 async function jobQueueLatency(...args) {
   return withConnection(args, async (client, queues, schema, columns) => {
-    const { waiting, orphaned } = conditions(columns)
+    const { waiting, orphaned } = conditions(columns, schema)
     const sql = `
       SELECT EXTRACT(EPOCH FROM (now() - start_after))::float8 AS latency
       FROM ${schema}.job
@@ -56,7 +60,7 @@ async function jobQueueWorking(...args) {
     const sql = `
       SELECT COUNT(*)::bigint AS job_queue_working
       FROM ${schema}.job
-      WHERE ${buildWhere(conditions(columns).running, queues)}
+      WHERE ${buildWhere(conditions(columns, schema).running, queues)}
     `
     const values = queues.length ? [queues] : []
     const { rows } = await client.query(sql, values)
@@ -145,9 +149,16 @@ function isQueryable(value) {
   )
 }
 
-function conditions(columns) {
+// A paused queue's waiting jobs leave the latency and the size, and so do its
+// active jobs past their expiry, which otherwise count as waiting. Its running
+// jobs keep counting until they finish.
+function conditions(columns, schema) {
   const waiting = [`state < 'active'`, `start_after <= now()`]
   if (columns.has("blocked")) waiting.push(`NOT blocked`)
+  const unpaused = columns.has(PAUSED_ON)
+    ? `name NOT IN (SELECT name FROM ${schema}.queue WHERE paused_on IS NOT NULL)`
+    : null
+  if (unpaused) waiting.push(unpaused)
 
   const expired = []
   if (columns.has("expire_seconds")) {
@@ -161,13 +172,19 @@ function conditions(columns) {
     )
   }
   const dead = expired.join(" OR ")
+  const orphaned =
+    dead &&
+    `(state = 'active' AND (${dead})${unpaused ? ` AND ${unpaused}` : ""})`
+  const running = dead
+    ? `state = 'active' AND (${dead}) IS NOT TRUE`
+    : `state = 'active'`
 
   return {
     waiting: waiting.join(" AND "),
-    orphaned: dead && `(state = 'active' AND (${dead}))`,
-    running: dead
-      ? `state = 'active' AND (${dead}) IS NOT TRUE`
-      : `state = 'active'`,
+    orphaned,
+    running,
+    active:
+      unpaused && orphaned ? `${orphaned} OR (${running})` : `state = 'active'`,
   }
 }
 
@@ -203,14 +220,18 @@ async function jobColumns(client, schema, connection) {
   if (cached && Date.now() < cached.until) return cached.columns
 
   const { rows } = await client.query(
-    `SELECT column_name
+    `SELECT table_name, column_name
        FROM information_schema.columns
       WHERE table_schema = $1
-        AND table_name = 'job'
-        AND column_name = ANY($2::text[])`,
+        AND ((table_name = 'job' AND column_name = ANY($2::text[]))
+          OR (table_name = 'queue' AND column_name = 'paused_on'))`,
     [schema, COLUMNS],
   )
-  const columns = new Set(rows.map((row) => row.column_name))
+  const columns = new Set(
+    rows.map((row) =>
+      row.table_name === "queue" ? `queue.${row.column_name}` : row.column_name,
+    ),
+  )
   columnsCache.set(key, { columns, until: Date.now() + COLUMNS_TTL * 1000 })
   return columns
 }

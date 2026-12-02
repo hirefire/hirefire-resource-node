@@ -130,6 +130,60 @@ async function jobStates(pool) {
   return rows
 }
 
+const pauseScript = path.join(__dirname, "pg_boss_pause.mjs")
+
+async function hasPausedOnColumn(pool) {
+  const { rows } = await pool.query(
+    `SELECT 1
+       FROM information_schema.columns
+      WHERE table_schema = $1
+        AND table_name = 'queue'
+        AND column_name = 'paused_on'
+      LIMIT 1`,
+    [SCHEMA],
+  )
+  return rows.length > 0
+}
+
+function expectsPausedOnColumn(version) {
+  if (!version) return false
+  const [maj, min] = String(version)
+    .split(".")
+    .map((n) => parseInt(n, 10))
+  if (!Number.isFinite(maj) || !Number.isFinite(min)) return false
+  return maj > 12 || (maj === 12 && min >= 40)
+}
+
+async function setPaused(pool, name, paused) {
+  await pool.query(
+    `UPDATE ${SCHEMA}.queue
+        SET paused_on = CASE WHEN $2 THEN now() END
+      WHERE name = $1`,
+    [name, paused],
+  )
+}
+
+function runPauseScript(queue, action) {
+  return execFileSync(
+    process.execPath,
+    [pauseScript, postgresURL, SCHEMA, queue, action],
+    { env: process.env, encoding: "utf8" },
+  )
+}
+
+let freshConnections = 0
+
+// The macro keeps the columns of a schema for a minute per connection, so a
+// test that changes the schema samples through a connection of its own.
+function freshOpts(options = {}) {
+  freshConnections += 1
+  return {
+    ...options,
+    connection: `${postgresURL}?application_name=hf_fresh_${freshConnections}`,
+    schema: SCHEMA,
+  }
+}
+
 async function withEnv(overrides, fn) {
   const keys = Object.keys(overrides)
   const previous = {}
@@ -850,5 +904,240 @@ describe("pg-boss", () => {
         expect(configuration.logger.error).not.toHaveBeenCalled()
       },
     )
+  })
+
+  describe("paused queues", () => {
+    let pausable = false
+
+    beforeAll(async () => {
+      pausable = await hasPausedOnColumn(pool)
+    })
+
+    afterEach(async () => {
+      if (pausable) {
+        await pool.query(`UPDATE ${SCHEMA}.queue SET paused_on = NULL`)
+      }
+    })
+
+    test("pg-boss 12.40 and later keep the pause in queue.paused_on", () => {
+      expect(pausable).toBe(expectsPausedOnColumn(installedPgBossVersion()))
+    })
+
+    test("a paused queue with waiting jobs reads 0", async () => {
+      if (!pausable) return
+      const id = await insertJob(pool, { name: "email" })
+      await setStartAfter(pool, id, -20)
+      await insertJob(pool, { name: "email" })
+      await setPaused(pool, "email", true)
+
+      expect(await jobQueueSize("email", sampleOpts)).toBe(0)
+      expect(await jobQueueSize("email", waitingOpts)).toBe(0)
+      expect(await jobQueueSize(sampleOpts)).toBe(0)
+      expect(await jobQueueLatency("email", sampleOpts)).toBe(0)
+      expect(await jobQueueLatency(sampleOpts)).toBe(0)
+    })
+
+    test("each kind of waiting job of a paused queue leaves", async () => {
+      if (!pausable) return
+      const live = await insertJob(pool, { name: "email" })
+      await setStartAfter(pool, live, -5)
+      const scheduled = await insertJob(pool, {
+        name: "email",
+        startAfterSeconds: 3600,
+      })
+      await setStartAfter(pool, scheduled, -30)
+      const retry = await insertJob(pool, { name: "email", state: "retry" })
+      await setStartAfter(pool, retry, -10)
+      expect(await jobQueueSize("email", sampleOpts)).toBe(3)
+
+      await setPaused(pool, "email", true)
+      await insertJob(pool, { name: "email" })
+
+      expect(await jobQueueSize("email", sampleOpts)).toBe(0)
+      expect(await jobQueueSize("email", waitingOpts)).toBe(0)
+      expect(await jobQueueLatency("email", sampleOpts)).toBe(0)
+    })
+
+    test("a running job of a paused queue still counts, and skipWorking leaves it out", async () => {
+      if (!pausable) return
+      const running = await insertJob(pool, { name: "email", state: "active" })
+      await setStartedOn(pool, running, -10)
+      await insertJob(pool, { name: "email" })
+      await setPaused(pool, "email", true)
+
+      expect(await jobQueueSize("email", sampleOpts)).toBe(1)
+      expect(await jobQueueWorking("email", sampleOpts)).toBe(1)
+      expect(await jobQueueSize("email", waitingOpts)).toBe(0)
+      expect(await jobQueueLatency("email", sampleOpts)).toBe(0)
+    })
+
+    test("an active job past its expiry leaves with the pause", async () => {
+      if (!pausable) return
+      const orphan = await insertJob(pool, { name: "email", state: "active" })
+      await setStartedOn(pool, orphan, -3600)
+      await setStartAfter(pool, orphan, -30)
+      expect(await jobQueueSize("email", sampleOpts)).toBe(1)
+      expect(await jobQueueSize("email", waitingOpts)).toBe(1)
+      expect(await jobQueueLatency("email", sampleOpts)).toBeGreaterThanOrEqual(
+        28,
+      )
+
+      await setPaused(pool, "email", true)
+
+      expect(await jobQueueSize("email", sampleOpts)).toBe(0)
+      expect(await jobQueueSize("email", waitingOpts)).toBe(0)
+      expect(await jobQueueWorking("email", sampleOpts)).toBe(0)
+      expect(await jobQueueLatency("email", sampleOpts)).toBe(0)
+    })
+
+    test("resuming brings the waiting jobs back", async () => {
+      if (!pausable) return
+      const id = await insertJob(pool, { name: "email" })
+      await setStartAfter(pool, id, -20)
+      await setPaused(pool, "email", true)
+      expect(await jobQueueSize("email", sampleOpts)).toBe(0)
+
+      await setPaused(pool, "email", false)
+
+      expect(await jobQueueSize("email", sampleOpts)).toBe(1)
+      expect(await jobQueueLatency("email", sampleOpts)).toBeGreaterThanOrEqual(
+        15,
+      )
+    })
+
+    test("a queue next to a paused one is unaffected", async () => {
+      if (!pausable) return
+      await insertJob(pool, { name: "email" })
+      await insertJob(pool, { name: "email" })
+      const sms = await insertJob(pool, { name: "sms" })
+      await setStartAfter(pool, sms, -20)
+      await insertJob(pool, { name: "sms" })
+      await insertJob(pool, { name: "sms" })
+      await setPaused(pool, "email", true)
+
+      expect(await jobQueueSize("sms", sampleOpts)).toBe(3)
+      expect(await jobQueueSize("email", "sms", sampleOpts)).toBe(3)
+      expect(await jobQueueLatency("sms", sampleOpts)).toBeGreaterThanOrEqual(
+        15,
+      )
+      expect(
+        await jobQueueLatency("email", "sms", sampleOpts),
+      ).toBeGreaterThanOrEqual(15)
+    })
+
+    test("an empty queue list covers the unpaused waiting jobs and every running one", async () => {
+      if (!pausable) return
+      await insertJob(pool, { name: "email" })
+      await insertJob(pool, { name: "email" })
+      await insertJob(pool, { name: "email", state: "active" })
+      await insertJob(pool, { name: "sms" })
+      await insertJob(pool, { name: "sms" })
+      await insertJob(pool, { name: "sms" })
+      await insertJob(pool, { name: "sms", state: "active" })
+      await setPaused(pool, "email", true)
+
+      expect(await jobQueueSize(sampleOpts)).toBe(5)
+      expect(await jobQueueSize(waitingOpts)).toBe(3)
+      expect(await jobQueueWorking(sampleOpts)).toBe(2)
+    })
+
+    test("pg-boss pauses and resumes what the macro reads", async () => {
+      if (!pausable) return
+      runPauseScript("email", "send")
+      expect(await jobQueueSize("email", sampleOpts)).toBe(1)
+
+      runPauseScript("email", "pause")
+      expect(await jobQueueSize("email", sampleOpts)).toBe(0)
+      expect(JSON.parse(runPauseScript("email", "fetch"))).toEqual({
+        fetched: 0,
+      })
+
+      runPauseScript("email", "resume")
+      expect(await jobQueueSize("email", sampleOpts)).toBe(1)
+      expect(JSON.parse(runPauseScript("email", "fetch"))).toEqual({
+        fetched: 1,
+      })
+      expect(await jobQueueSize("email", waitingOpts)).toBe(0)
+    }, 60_000)
+
+    test("plan path records the running jobs of a paused queue", async () => {
+      if (!pausable) return
+      await insertJob(pool, { name: "email", state: "active" })
+      await insertJob(pool, { name: "email" })
+      await setPaused(pool, "email", true)
+
+      const configuration = new Configuration()
+      configuration.logger = { info() {}, warn() {}, error: jest.fn() }
+      const round = (options) =>
+        new Sampler(configuration).round(
+          [
+            {
+              name: "worker",
+              adapter: "pg_boss",
+              strategy: "jqs",
+              queues: ["email"],
+              ...(options ? { options } : {}),
+            },
+          ],
+          () => true,
+        )
+
+      await withEnv(
+        { HIREFIRE_PG_BOSS_URL: postgresURL, HIREFIRE_PG_BOSS_SCHEMA: SCHEMA },
+        async () => {
+          await round()
+          let flushed = configuration.buffer.flush()
+          expect(Object.values(flushed.worker.jqs)[0]).toBe(1)
+
+          await round({ skip_working: true })
+          flushed = configuration.buffer.flush()
+          expect(Object.values(flushed.worker.jqs)[0]).toBe(0)
+          expect(Object.values(flushed.worker.wrk)[0]).toBe(1)
+          expect(configuration.logger.error).not.toHaveBeenCalled()
+        },
+      )
+    })
+  })
+
+  test("a column of the queue table that the job table lacks is not read as a job column", async () => {
+    let missing = null
+    for (const name of ["heartbeat_seconds", "blocked"]) {
+      if (!(await hasColumn(pool, name))) {
+        missing = name
+        break
+      }
+    }
+    if (!missing) return
+
+    const { rows } = await pool.query(
+      `SELECT 1 FROM information_schema.columns
+        WHERE table_schema = $1 AND table_name = 'queue' AND column_name = $2`,
+      [SCHEMA, missing],
+    )
+    const added = rows.length === 0
+    if (added) {
+      const type = missing === "blocked" ? "boolean" : "integer"
+      await pool.query(
+        `ALTER TABLE ${SCHEMA}.queue ADD COLUMN ${missing} ${type}`,
+      )
+    }
+    try {
+      const id = await insertJob(pool, { name: "email" })
+      await setStartAfter(pool, id, -10)
+      await insertJob(pool, { name: "email", state: "active" })
+
+      expect(await jobQueueSize("email", freshOpts())).toBe(2)
+      expect(
+        await jobQueueSize("email", freshOpts({ skipWorking: true })),
+      ).toBe(1)
+      expect(
+        await jobQueueLatency("email", freshOpts()),
+      ).toBeGreaterThanOrEqual(8)
+      expect(await jobQueueWorking("email", freshOpts())).toBe(1)
+    } finally {
+      if (added) {
+        await pool.query(`ALTER TABLE ${SCHEMA}.queue DROP COLUMN ${missing}`)
+      }
+    }
   })
 })
