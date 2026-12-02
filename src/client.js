@@ -214,8 +214,9 @@ class Client {
       return new RequestError("Request timed out.")
     }
 
+    const message = error.message || error.errors?.[0]?.message || ""
     const requestError = new RequestError(
-      `Network error (${error.code || error.name}: ${error.message}).`,
+      `Network error (${error.code || error.name}: ${message}).`,
     )
     requestError.retriable = reusedSocket && staleConnection(error.code)
     return requestError

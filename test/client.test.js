@@ -736,7 +736,7 @@ describe("Client (persistent connection)", () => {
 describe("Client (a connection that fails)", () => {
   let attempts
 
-  function fail(code, { reused }) {
+  function fail(code, { reused, error = new Error("socket failed") }) {
     attempts = 0
     process.env.HIREFIRE_DATA_URL = "http://127.0.0.1:9"
     jest.spyOn(http, "request").mockImplementation((_options, callback) => {
@@ -748,7 +748,6 @@ describe("Client (a connection that fails)", () => {
       request.end = () => {
         queueMicrotask(() => {
           if (attempt === 1) {
-            const error = new Error("socket failed")
             if (code) error.code = code
             request.emit("error", error)
             return
@@ -800,6 +799,34 @@ describe("Client (a connection that fails)", () => {
     )
     expect(attempts).toBe(1)
   })
+
+  test.each([
+    [
+      "the message of the first address",
+      [
+        new Error("connect ECONNREFUSED ::1:9"),
+        new Error("connect ECONNREFUSED 127.0.0.1:9"),
+      ],
+      "Network error (ECONNREFUSED: connect ECONNREFUSED ::1:9).",
+    ],
+    [
+      "no message when it holds no error",
+      [],
+      "Network error (ECONNREFUSED: ).",
+    ],
+  ])(
+    "a connection that fails at every address of the host is named with %s",
+    async (_, errors, message) => {
+      const client = fail("ECONNREFUSED", {
+        reused: false,
+        error: new AggregateError(errors, ""),
+      })
+
+      await expect(client.submitSamples("[]")).rejects.toThrow(
+        new RequestError(message),
+      )
+    },
+  )
 })
 
 describe("Client (the deadline of 5 seconds)", () => {
