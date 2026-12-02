@@ -1,7 +1,7 @@
 const { SampleIncompleteError } = require("../../errors")
 const { load } = require("../../optional")
 const sampleRound = require("../../sample_round")
-const { unpack, normalizeQueues } = require("../../utility")
+const { unpack, presence, normalizeQueues } = require("../../utility")
 
 const WALK_PAGE = 1000
 const WALK_BUDGET = 2
@@ -65,11 +65,11 @@ function activity(pipeline, key) {
 function connect({ connection, connectionOptions }) {
   const target =
     connection ||
-    process.env.REDIS_TLS_URL ||
-    process.env.REDIS_URL ||
-    process.env.REDISTOGO_URL ||
-    process.env.REDISCLOUD_URL ||
-    process.env.OPENREDIS_URL ||
+    presence(process.env.REDIS_TLS_URL) ||
+    presence(process.env.REDIS_URL) ||
+    presence(process.env.REDISTOGO_URL) ||
+    presence(process.env.REDISCLOUD_URL) ||
+    presence(process.env.OPENREDIS_URL) ||
     "redis://localhost:6379/0"
 
   if (typeof target.duplicate === "function") {

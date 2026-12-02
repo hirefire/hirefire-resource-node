@@ -56,6 +56,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - BullMQ samples fail within ten seconds when Redis does not respond.
 - BullMQ samples with no queue names use Redis `SCAN` instead of `KEYS`.
 - An ioredis client passed as `connection` to a BullMQ sample reads the Redis of that client. 1.x read `localhost:6379`.
+- A blank `REDIS_TLS_URL`, `REDIS_URL`, `REDISTOGO_URL`, `REDISCLOUD_URL`, or `OPENREDIS_URL` counts as not set for a BullMQ sample. 1.x used it as the Redis URL.
 
 ## [1.2.0] - 2026-02-03
 

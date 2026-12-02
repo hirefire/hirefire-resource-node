@@ -191,6 +191,20 @@ describe("the Redis sample helper", () => {
     expect(IORedis.mock.calls.at(-1)[0]).toBe(URL)
   })
 
+  test("a variable of the ladder that is blank counts as not set", async () => {
+    process.env.REDIS_TLS_URL = " "
+    process.env.REDIS_URL = ""
+    process.env.REDISTOGO_URL = " redis://togo:6379/0 "
+    await waiting(["default"])
+
+    expect(IORedis.mock.calls.at(-1)[0]).toBe("redis://togo:6379/0")
+
+    process.env.REDISTOGO_URL = "\t"
+    await waiting(["default"])
+
+    expect(IORedis.mock.calls.at(-1)[0]).toBe("redis://localhost:6379/0")
+  })
+
   describe("on a dyno", () => {
     beforeEach(() => {
       process.env.DYNO = "worker.1"
