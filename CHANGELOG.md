@@ -34,6 +34,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `HireFire.configure` callbacks must be synchronous.
 - On Heroku, BullMQ samples over `rediss://` connect to Redis without certificate verification, as Heroku Key-Value Store requires. `connectionOptions.tls` sets it otherwise. 1.x needed that option on every sample.
 - A BullMQ sample without queue names fails when listing the queues takes more than 2 seconds, and the error asks for queue names. 1.x had no limit.
+- BullMQ `jobQueueSize` leaves out the waiting jobs of a paused queue and keeps counting the jobs being processed. A paused worker (`Worker#pause`) does not pause the queue. 1.x counted the active and due delayed jobs of a paused queue.
 
 ### Deprecated
 
@@ -48,7 +49,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Request queue time ignores samples older than 60 seconds.
 - The Fastify plugin works without the `fastify-plugin` package. 1.x required it and did not declare it as a dependency.
-- BullMQ `jobQueueSize` includes paused and prioritized jobs (1.x omitted both).
+- BullMQ `jobQueueSize` includes prioritized jobs (1.x omitted them).
 - HTTP requests to HireFire time out within five seconds even when DNS never completes.
 - BullMQ samples fail within ten seconds when Redis does not respond.
 - BullMQ samples with no queue names use Redis `SCAN` instead of `KEYS`.

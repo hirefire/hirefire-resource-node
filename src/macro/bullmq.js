@@ -21,28 +21,23 @@ async function jobQueueSize(...args) {
     (pipeline, key) => {
       pipeline.lindex(`${key}wait`, -1)
       pipeline.llen(`${key}wait`)
-      pipeline.llen(`${key}paused`)
-      pipeline.lindex(`${key}paused`, -1)
+      pipeline.hget(`${key}meta`, "paused")
       pipeline.zcount(`${key}delayed`, "-inf", due)
       pipeline.zcard(`${key}prioritized`)
       activity(pipeline, key)
     },
-    ([
-      lastWait,
-      wait,
-      paused,
-      lastPaused,
-      delayed,
-      prioritized,
-      [active, running],
-    ]) =>
-      Number(wait) +
-      Number(paused) +
-      Number(delayed) +
-      Number(prioritized) +
-      Number(active) -
-      (skipWorking ? Number(running) : 0) -
-      (marker(lastWait) || marker(lastPaused) ? 1 : 0),
+    ([lastWait, wait, pause, delayed, prioritized, [active, running]]) => {
+      if (pause != null) return skipWorking ? 0 : Number(running)
+
+      return (
+        Number(wait) +
+        Number(delayed) +
+        Number(prioritized) +
+        Number(active) -
+        (skipWorking ? Number(running) : 0) -
+        (marker(lastWait) ? 1 : 0)
+      )
+    },
   )
 }
 
