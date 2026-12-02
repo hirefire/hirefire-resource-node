@@ -1,6 +1,17 @@
+const fs = require("fs")
+const path = require("path")
+const tls = require("tls")
 const { local, capture, fromClient } = require("./support")
 const HireFire = require("../src")
 const Dispatcher = require("../src/dispatcher")
+
+async function until(condition) {
+  const deadline = Date.now() + 4000
+  while (!condition()) {
+    if (Date.now() > deadline) throw new Error("the condition never held")
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+}
 
 describe("the connections of a client", () => {
   let sockets
@@ -8,14 +19,6 @@ describe("the connections of a client", () => {
   let holding
   let held
   let lines
-
-  async function until(condition) {
-    const deadline = Date.now() + 4000
-    while (!condition()) {
-      if (Date.now() > deadline) throw new Error("the condition never held")
-      await new Promise((resolve) => setTimeout(resolve, 10))
-    }
-  }
 
   beforeEach(async () => {
     sockets = new Set()
@@ -90,3 +93,48 @@ describe("the connections of a client", () => {
     await until(() => sockets.size === 0)
   }, 10_000)
 })
+
+test("a server whose certificate cannot be verified receives no request", async () => {
+  const fixtures = path.join(__dirname, "fixtures", "tls")
+  const sockets = new Set()
+  const received = []
+  const server = tls.createServer(
+    {
+      key: fs.readFileSync(path.join(fixtures, "self-signed.key")),
+      cert: fs.readFileSync(path.join(fixtures, "self-signed.crt")),
+    },
+    (socket) => socket.on("data", (chunk) => received.push(chunk)),
+  )
+  server.on("connection", (socket) => {
+    sockets.add(socket)
+    socket.on("error", () => {})
+  })
+  server.on("tlsClientError", () => {})
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
+  process.env.HIREFIRE_TOKEN = "test-token-value"
+  process.env.HIREFIRE_DATA_URL = `https://127.0.0.1:${server.address().port}`
+  const errors = () =>
+    lines.filter(([level]) => level === "error").map(([, line]) => line)
+  let lines
+
+  try {
+    HireFire.configure((config) => config.dyno("worker", () => 1))
+    lines = capture()
+    HireFire.configuration.buffer.sample("worker", "jqs", 1)
+    await until(() => errors().length === 2)
+
+    expect(await HireFire.configuration.dispatcher.stop()).toBe(true)
+    expect(errors().sort()).toEqual([
+      expect.stringMatching(
+        /^\[HireFire\] Dispatch error: RequestError: Network error \(DEPTH_ZERO_SELF_SIGNED_CERT: self.signed certificate/,
+      ),
+      expect.stringMatching(
+        /^\[HireFire\] Lease request error: RequestError: Network error \(DEPTH_ZERO_SELF_SIGNED_CERT: self.signed certificate/,
+      ),
+    ])
+    expect(Buffer.concat(received).toString()).toBe("")
+  } finally {
+    sockets.forEach((socket) => socket.destroy())
+    await new Promise((resolve) => server.close(resolve))
+  }
+}, 10_000)
