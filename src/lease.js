@@ -6,6 +6,7 @@ const { presence } = require("./utility")
 
 class Lease {
   static TTL_BOUNDS = [5, 3600]
+  static DROP_WAIT = 60
   static SAMPLE_FREQUENCY_BOUNDS = [1, 3600]
   static MAX_JOB_QUEUES = 256
 
@@ -118,6 +119,8 @@ class Lease {
   _dropGrant() {
     this._clearGrant()
     this._processId = crypto.randomUUID()
+    this._expiresAt =
+      performance.now() + Math.max(Lease.DROP_WAIT, 3 * this._ttl) * 1000
     this._configuration._once.log(
       "info",
       "lease_grant_dropped",

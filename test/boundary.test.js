@@ -1291,11 +1291,11 @@ describe("the client at its boundary", () => {
           { "HireFire-Lease-TTL": "5" },
         )
       configure()
-      await pass(11)
+      await pass(61)
 
       const identities = leaseIdentities()
-      expect(at("lease")).toEqual([0, 5, 10])
-      expect(new Set(identities).size).toBe(3)
+      expect(at("lease")).toEqual([0, 60])
+      expect(new Set(identities).size).toBe(2)
       expect(logged("I").filter((line) => line.includes("Lease"))).toEqual([
         "I [HireFire] Lease grant dropped: this process cannot sample the plan " +
           "(no local job-queue samplers and no executable plan adapter).",

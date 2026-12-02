@@ -282,8 +282,19 @@ describe("Lease", () => {
     expect(lease.jobQueues).toEqual([])
     expect(lease.processId).not.toBe(before)
 
-    expect(await requested(1029.999)).toBe(false)
-    expect(await requested(1030)).toBe(true)
+    expect(await requested(1089.999)).toBe(false)
+    expect(await requested(1090)).toBe(true)
+  })
+
+  test("a process that dropped a grant asks again after the drop wait of 60 seconds", async () => {
+    expect(Lease.DROP_WAIT).toBe(60)
+    grant({ "HireFire-Lease-Granted": "true", "HireFire-Lease-TTL": "5" })
+    await lease.requestIfDue({ hold: () => false })
+
+    expect(await requested(1005)).toBe(false)
+    expect(await requested(1059.999)).toBe(false)
+    expect(await requested(1060)).toBe(true)
+    expect(lease.granted()).toBe(true)
   })
 
   test("a grant the process can no longer sample is given up with its plan and its trace", async () => {
