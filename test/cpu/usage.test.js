@@ -364,15 +364,28 @@ describe("CPU.Usage", () => {
       expect(Usage.availableCpus()).toBe(Usage.processorCount())
     })
 
-    test("render cpu count zero or non numeric falls through", () => {
+    test.each(["0", "-1", "nope", "", " ", "2abc", "1,5", "Infinity"])(
+      "a render cpu count of %j falls through to processor count",
+      (value) => {
+        process.env.RENDER = "true"
+        process.env.RENDER_CPU_COUNT = value
+        stubReads({})
+
+        expect(Usage.availableCpus()).toBe(Usage.processorCount())
+      },
+    )
+
+    test.each([
+      ["2", 2],
+      [" 2 ", 2],
+      ["0.25", 0.25],
+      ["1e1", 10],
+    ])("a render cpu count of %j is %d", (value, count) => {
       process.env.RENDER = "true"
+      process.env.RENDER_CPU_COUNT = value
       stubReads({})
 
-      process.env.RENDER_CPU_COUNT = "0"
-      expect(Usage.availableCpus()).toBe(Usage.processorCount())
-
-      process.env.RENDER_CPU_COUNT = "nope"
-      expect(Usage.availableCpus()).toBe(Usage.processorCount())
+      expect(Usage.availableCpus()).toBe(count)
     })
 
     test("cgroup quota wins over render entitlement", () => {

@@ -132,8 +132,8 @@ const Usage = {
   renderEntitlement() {
     if (!process.env.RENDER) return null
 
-    const count = this.number(process.env.RENDER_CPU_COUNT)
-    return count > 0 ? count : null
+    const count = Number(process.env.RENDER_CPU_COUNT)
+    return Number.isFinite(count) && count > 0 ? count : null
   },
 
   processorCount() {
