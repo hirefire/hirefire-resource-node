@@ -8,10 +8,10 @@ function coerceSample(value) {
 function formatSampleValue(value) {
   try {
     const text = value === null ? "null" : typeof value
-    let preview = String(value)
-    if (Buffer.byteLength(preview) > 64) {
-      preview = preview.slice(0, 64) + "…"
-    }
+    const whole = String(value)
+    const bytes = Buffer.from(whole)
+    const preview =
+      bytes.length > 64 ? bytes.subarray(0, 64).toString() + "…" : whole
     return `${text}(${JSON.stringify(preview)})`
   } catch {
     return typeof value

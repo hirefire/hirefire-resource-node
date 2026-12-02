@@ -106,6 +106,27 @@ describe("Sampler", () => {
   })
 
   test.each([
+    ["32 characters of two bytes", "é".repeat(32), "é".repeat(32)],
+    ["40 characters of two bytes", "é".repeat(40), `${"é".repeat(32)}…`],
+    [
+      "a character that the cut divides",
+      `a${"é".repeat(32)}`,
+      `a${"é".repeat(31)}\ufffd…`,
+    ],
+  ])(
+    "the log keeps 64 bytes of a rejected value that holds %s",
+    async (_, value, preview) => {
+      config().dyno("worker", () => value)
+
+      await samplePlan([local("worker")])
+
+      expect(messages("error")).toEqual([
+        `[HireFire] The sampler for "worker" returned string("${preview}"), expected a non-negative number. Sample dropped.`,
+      ])
+    },
+  )
+
+  test.each([
     [5n, 5],
     [0n, 0],
     [2n ** 64n, 18446744073709552000],
