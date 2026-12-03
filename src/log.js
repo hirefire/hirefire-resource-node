@@ -30,9 +30,13 @@ function className(error) {
 function describe(error) {
   try {
     const name = unnamedClass(error)
-    return name
-      ? Error.prototype.toString.call({ name, message: error.message })
-      : String(error)
+    const inner = error?.message === "" ? reason(error) : ""
+    if (!name && !inner) return String(error)
+
+    return Error.prototype.toString.call({
+      name: name || error.name,
+      message: inner || error.message,
+    })
   } catch {
     return `an error that cannot be shown (${className(error)})`
   }

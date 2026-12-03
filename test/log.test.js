@@ -92,6 +92,42 @@ describe("safeLog", () => {
     )
   })
 
+  test("formatError writes the text of the first inner error for an error without a text of its own", () => {
+    const refused = new AggregateError(
+      [
+        new Error("connect ECONNREFUSED ::1:6379"),
+        new Error("connect ECONNREFUSED 127.0.0.1:6379"),
+      ],
+      "",
+    )
+    class ManyError extends AggregateError {}
+
+    expect(safeLog.formatError(refused)).toBe(
+      "AggregateError: connect ECONNREFUSED ::1:6379",
+    )
+    expect(safeLog.formatError(new ManyError([new Error("inner")], ""))).toBe(
+      "ManyError: inner",
+    )
+    expect(
+      safeLog.formatError(
+        new AggregateError([new Error("redis://u:p@host down\nnow")], ""),
+      ),
+    ).toBe("AggregateError: redis://***@host down\\nnow")
+  })
+
+  test("formatError keeps the text of an error that has one, and of one without an inner error", () => {
+    expect(
+      safeLog.formatError(new AggregateError([new Error("inner")], "outer")),
+    ).toBe("AggregateError: outer")
+    expect(safeLog.formatError(new AggregateError([], ""))).toBe(
+      "AggregateError",
+    )
+    expect(safeLog.formatError(new AggregateError([new Error("")], ""))).toBe(
+      "AggregateError",
+    )
+    expect(safeLog.formatError(new Error(""))).toBe("Error")
+  })
+
   test("formatError keeps the name that an error or its class sets", () => {
     class NamedError extends Error {
       constructor(message) {
