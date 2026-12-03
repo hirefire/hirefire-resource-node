@@ -30,9 +30,9 @@ describe("Client", () => {
       reqheaders: {
         "content-type": "application/json",
         "hirefire-token": "test-token-value",
-        "hirefire-agent": `Node-${VERSION}`,
         "user-agent": `hirefire-resource-node/${VERSION}`,
       },
+      badheaders: ["hirefire-agent"],
     })
       .post("/metrics/ingest", [
         { name: "web", metrics: { rqt: { 1000: [] } } },
@@ -133,10 +133,10 @@ describe("Client", () => {
     const scope = nock(BASE, {
       reqheaders: {
         "hirefire-token": "test-token-value",
-        "hirefire-agent": `Node-${VERSION}`,
         "user-agent": `hirefire-resource-node/${VERSION}`,
         "hirefire-process-id": "abc123",
       },
+      badheaders: ["hirefire-agent"],
     })
       .post("/metrics/lease")
       .reply(200, "", {
@@ -267,7 +267,7 @@ describe("Client", () => {
     })
   })
 
-  test("request lease sends the agent header", async () => {
+  test("request lease sends no HireFire-Agent header", async () => {
     let sentAgent = "unset"
     const scope = nock(BASE)
       .post("/metrics/lease")
@@ -279,7 +279,7 @@ describe("Client", () => {
     await client.requestLease("abc123")
 
     expect(scope.isDone()).toBe(true)
-    expect(sentAgent).toBe(`Node-${VERSION}`)
+    expect(sentAgent).toBeUndefined()
   })
 
   test("close is safe without a connection", async () => {

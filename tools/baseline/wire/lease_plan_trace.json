@@ -8,7 +8,6 @@
       "headers": [
         ["User-Agent", "hirefire-resource-node/2.0.0"],
         ["HireFire-Token", "golden-token"],
-        ["HireFire-Agent", "Node-2.0.0"],
         ["HireFire-Process-ID", "<uuid>"],
         ["Host", "<host>"],
         ["Connection", "keep-alive"],
@@ -24,7 +23,6 @@
         ["User-Agent", "hirefire-resource-node/2.0.0"],
         ["Content-Type", "application/json"],
         ["HireFire-Token", "golden-token"],
-        ["HireFire-Agent", "Node-2.0.0"],
         ["Content-Length", "<length>"],
         ["Host", "<host>"],
         ["Connection", "keep-alive"]

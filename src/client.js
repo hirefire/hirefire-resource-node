@@ -230,7 +230,7 @@ class Client {
         "HireFire token is not set. Set HIREFIRE_TOKEN or config.token to enable metric dispatch.",
       )
     }
-    return { "HireFire-Token": token, "HireFire-Agent": `Node-${VERSION}` }
+    return { "HireFire-Token": token }
   }
 
   _baseUrl() {
