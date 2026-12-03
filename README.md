@@ -63,7 +63,7 @@ Changelog lives in [CHANGELOG.md](https://github.com/hirefire/hirefire-resource-
 Version 2.0 pushes metrics to HireFire, where 1.x answered a poll. The app sends them to `data.hirefire.io` over HTTPS, so a network policy that limits outbound traffic has to allow that host.
 
 - **Requirements:** Node.js 20 or later. Next.js 15.5 or later, on the Node.js middleware runtime. BullMQ samples need the `ioredis` package of the app.
-- **Required changes:** A `HireFire.configure` callback has to be synchronous.
+- **Required changes:** A `HireFire.configure` callback has to be synchronous. An app that reaches HireFire through a proxy that signs the connection with its own certificate has to trust the CA of that proxy, for example with `NODE_EXTRA_CA_CERTS`, because `NODE_TLS_REJECT_UNAUTHORIZED=0` no longer applies to these requests.
 - **Lines that can go:** `config.dyno("web")` without a sampler, which does nothing now. The `connectionOptions.tls` setting that 1.x needed for BullMQ samples on Heroku. The `fastify-plugin` package, when the app installed it for the HireFire plugin alone.
 - **Metrics that read differently:** BullMQ `jobQueueSize` counts prioritized jobs, and leaves out the waiting jobs of a paused queue.
 
