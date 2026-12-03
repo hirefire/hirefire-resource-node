@@ -786,11 +786,16 @@ describeIfPg("pg-boss connection lifecycle", () => {
       expect(options).not.toHaveProperty("ssl")
     })
 
-    test("a blank DYNO sets no SSL option", async () => {
-      process.env.DYNO = ""
-      const options = await poolOptions({ connection: "postgres://host/jobs" })
-      expect(options).not.toHaveProperty("ssl")
-    })
+    test.each([[""], [" "], [" \t"]])(
+      "a blank DYNO %j sets no SSL option",
+      async (dyno) => {
+        process.env.DYNO = dyno
+        const options = await poolOptions({
+          connection: "postgres://host/jobs",
+        })
+        expect(options).not.toHaveProperty("ssl")
+      },
+    )
 
     test.each([[false], [true], [{ ca: "certificate" }]])(
       "connectionOptions.ssl %j wins on a dyno",

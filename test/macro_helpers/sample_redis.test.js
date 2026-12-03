@@ -249,9 +249,12 @@ describe("the Redis sample helper", () => {
     await waiting(["default", { connection: SECURE_URL }])
     process.env.DYNO = ""
     await waiting(["default", { connection: SECURE_URL }])
+    process.env.DYNO = " \t"
+    await waiting(["default", { connection: SECURE_URL }])
 
     expect(IORedis.mock.calls[0][1]).not.toHaveProperty("tls")
     expect(IORedis.mock.calls[1][1]).not.toHaveProperty("tls")
+    expect(IORedis.mock.calls[2][1]).not.toHaveProperty("tls")
   })
 
   test("the first error event of the client is added to the error of a failed sample", async () => {

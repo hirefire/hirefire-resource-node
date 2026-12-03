@@ -132,7 +132,7 @@ function resolveConnection(options) {
 
 function herokuSslDefault(connectionString) {
   const applies =
-    process.env.DYNO &&
+    presence(process.env.DYNO) &&
     !process.env.PGSSLMODE &&
     !URL_SSL_RE.test(connectionString)
   return applies ? { ssl: { rejectUnauthorized: false } } : {}

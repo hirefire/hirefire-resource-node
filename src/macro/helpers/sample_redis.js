@@ -87,7 +87,7 @@ function connect({ connection, connectionOptions }) {
 }
 
 function herokuTls(url) {
-  return process.env.DYNO && url.startsWith("rediss://")
+  return presence(process.env.DYNO) && url.startsWith("rediss://")
     ? { tls: { rejectUnauthorized: false } }
     : {}
 }
