@@ -1,3 +1,4 @@
+const { execFile } = require("child_process")
 const fs = require("fs")
 const path = require("path")
 const tls = require("tls")
@@ -94,7 +95,7 @@ describe("the connections of a client", () => {
   }, 10_000)
 })
 
-test("a server whose certificate cannot be verified receives no request", async () => {
+async function unverified() {
   const fixtures = path.join(__dirname, "fixtures", "tls")
   const sockets = new Set()
   const received = []
@@ -111,8 +112,21 @@ test("a server whose certificate cannot be verified receives no request", async 
   })
   server.on("tlsClientError", () => {})
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
+
+  return {
+    url: `https://127.0.0.1:${server.address().port}`,
+    received: () => Buffer.concat(received).toString(),
+    async close() {
+      sockets.forEach((socket) => socket.destroy())
+      await new Promise((resolve) => server.close(resolve))
+    },
+  }
+}
+
+test("a server whose certificate cannot be verified receives no request", async () => {
+  const server = await unverified()
   process.env.HIREFIRE_TOKEN = "test-token-value"
-  process.env.HIREFIRE_DATA_URL = `https://127.0.0.1:${server.address().port}`
+  process.env.HIREFIRE_DATA_URL = server.url
   const errors = () =>
     lines.filter(([level]) => level === "error").map(([, line]) => line)
   let lines
@@ -132,9 +146,39 @@ test("a server whose certificate cannot be verified receives no request", async 
         /^\[HireFire\] Lease request error: RequestError: Network error \(DEPTH_ZERO_SELF_SIGNED_CERT: self.signed certificate/,
       ),
     ])
-    expect(Buffer.concat(received).toString()).toBe("")
+    expect(server.received()).toBe("")
   } finally {
-    sockets.forEach((socket) => socket.destroy())
-    await new Promise((resolve) => server.close(resolve))
+    await server.close()
   }
 }, 10_000)
+
+test("a server whose certificate cannot be verified receives no request from a process with NODE_TLS_REJECT_UNAUTHORIZED=0", async () => {
+  const server = await unverified()
+
+  try {
+    const logged = await new Promise((resolve) => {
+      execFile(
+        process.execPath,
+        [path.join(__dirname, "fixtures", "host", "request.js")],
+        {
+          env: {
+            PATH: process.env.PATH,
+            HIREFIRE_TOKEN: "host-token",
+            HIREFIRE_DATA_URL: server.url,
+            DYNO: "web.1",
+            NODE_TLS_REJECT_UNAUTHORIZED: "0",
+          },
+          timeout: 8_000,
+        },
+        (_error, _stdout, stderr) => resolve(stderr),
+      )
+    })
+
+    expect(logged).toMatch(
+      /\[HireFire\] Dispatch error: RequestError: Network error \(DEPTH_ZERO_SELF_SIGNED_CERT: self.signed certificate/,
+    )
+    expect(server.received()).toBe("")
+  } finally {
+    await server.close()
+  }
+}, 15_000)

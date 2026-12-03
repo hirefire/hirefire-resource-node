@@ -125,6 +125,7 @@ class Client {
       headers: { "User-Agent": USER_AGENT, ...headers },
       signal: controller.signal,
       agent: this._agentFor(transport),
+      rejectUnauthorized: true,
     }
     if (body !== undefined) {
       options.headers["Content-Length"] = Buffer.byteLength(body)
