@@ -7,7 +7,7 @@
       "path": "/metrics/lease",
       "headers": [
         ["User-Agent", "hirefire-resource-node/2.0.0"],
-        ["HireFire-Token", "golden-token"],
+        ["Authorization", "Bearer golden-token"],
         ["HireFire-Process-ID", "<uuid>"],
         ["Host", "<host>"],
         ["Connection", "keep-alive"],
@@ -22,7 +22,7 @@
       "headers": [
         ["User-Agent", "hirefire-resource-node/2.0.0"],
         ["Content-Type", "application/json"],
-        ["HireFire-Token", "golden-token"],
+        ["Authorization", "Bearer golden-token"],
         ["Content-Length", "<length>"],
         ["Host", "<host>"],
         ["Connection", "keep-alive"]

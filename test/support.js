@@ -62,7 +62,7 @@ async function closeServers() {
 }
 
 function fromClient(request) {
-  return "hirefire-token" in request.headers
+  return /^Bearer /.test(request.headers.authorization || "")
 }
 
 function silentLogger() {

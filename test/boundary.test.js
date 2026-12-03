@@ -177,10 +177,11 @@ describe("the client at its boundary", () => {
 
       expect(requests[0].headers).toMatchObject({
         "content-type": "application/json",
-        "hirefire-token": "boundary-token",
+        authorization: "Bearer boundary-token",
         "user-agent": `hirefire-resource-node/${version}`,
       })
       expect(requests[0].headers).not.toHaveProperty("hirefire-agent")
+      expect(requests[0].headers).not.toHaveProperty("hirefire-token")
     })
 
     test("dispatches as often as the server asks", async () => {

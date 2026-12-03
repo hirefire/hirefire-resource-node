@@ -24,7 +24,7 @@ function describeRequest(args) {
   )
   const headers = (options && options.headers) || {}
   return `${(options && options.path) || ""} with the token ${JSON.stringify(
-    headers["HireFire-Token"] || "",
+    (headers.Authorization || "").replace(/^Bearer /, ""),
   )}`
 }
 

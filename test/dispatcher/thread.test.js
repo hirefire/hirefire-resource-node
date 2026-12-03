@@ -823,7 +823,7 @@ describe("Thread", () => {
       expect(entries(requests[0])).toEqual([
         { name: "worker", metrics: { jqs: { [second]: 42 } } },
       ])
-      expect(requests[0].headers["hirefire-token"]).toBe("entry-token")
+      expect(requests[0].headers.authorization).toBe("Bearer entry-token")
 
       port.postMessage({ type: "stop", seconds: 5 })
       await until(

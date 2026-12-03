@@ -29,10 +29,10 @@ describe("Client", () => {
     const scope = nock(BASE, {
       reqheaders: {
         "content-type": "application/json",
-        "hirefire-token": "test-token-value",
+        authorization: "Bearer test-token-value",
         "user-agent": `hirefire-resource-node/${VERSION}`,
       },
-      badheaders: ["hirefire-agent"],
+      badheaders: ["hirefire-agent", "hirefire-token"],
     })
       .post("/metrics/ingest", [
         { name: "web", metrics: { rqt: { 1000: [] } } },
@@ -132,11 +132,11 @@ describe("Client", () => {
   test("request lease sends process id", async () => {
     const scope = nock(BASE, {
       reqheaders: {
-        "hirefire-token": "test-token-value",
+        authorization: "Bearer test-token-value",
         "user-agent": `hirefire-resource-node/${VERSION}`,
         "hirefire-process-id": "abc123",
       },
-      badheaders: ["hirefire-agent"],
+      badheaders: ["hirefire-agent", "hirefire-token"],
     })
       .post("/metrics/lease")
       .reply(200, "", {
@@ -448,7 +448,7 @@ describe("Client (persistent connection)", () => {
         while (buffer.includes("\r\n\r\n")) {
           const head = buffer.slice(0, buffer.indexOf("\r\n\r\n"))
           buffer = buffer.slice(head.length + 4)
-          if (!/^hirefire-token:/im.test(head)) {
+          if (!/^authorization: bearer /im.test(head)) {
             socket.end("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n")
             return
           }
