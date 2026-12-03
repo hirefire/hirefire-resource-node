@@ -1,4 +1,5 @@
 const { SampleIncompleteError } = require("../../errors")
+const { reason } = require("../../log")
 const { load } = require("../../optional")
 const sampleRound = require("../../sample_round")
 const { unpack, presence, normalizeQueues } = require("../../utility")
@@ -45,9 +46,8 @@ async function sample(args, states, commands, count) {
     })
     return Math.max(0, total)
   } catch (error) {
-    if (refused && refused !== error) {
-      error.message = `${error.message} (${refused.message})`
-    }
+    const why = refused && refused !== error ? reason(refused) : ""
+    if (why) error.message = `${error.message} (${why})`
     throw error
   } finally {
     try {

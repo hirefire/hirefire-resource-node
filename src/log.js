@@ -38,6 +38,10 @@ function describe(error) {
   }
 }
 
+function reason(error) {
+  return error.message || error.errors?.[0]?.message || ""
+}
+
 function oneLine(text) {
   return text.replace(/(?! )[\p{C}\p{Z}]/gu, escape)
 }
@@ -64,4 +68,5 @@ function safeLog(logger, level, message) {
 module.exports = safeLog
 module.exports.formatError = formatError
 module.exports.quote = quote
+module.exports.reason = reason
 module.exports.verbose = verbose

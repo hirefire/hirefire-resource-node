@@ -274,6 +274,41 @@ describe("the Redis sample helper", () => {
     )
   })
 
+  test.each([
+    [
+      "the text of its first inner error",
+      [
+        new Error("connect ECONNREFUSED ::1:6379"),
+        new Error("connect ECONNREFUSED 127.0.0.1:6379"),
+      ],
+      /^Reached the max retries per request limit \(connect ECONNREFUSED ::1:6379\)$/,
+    ],
+    [
+      "nothing when it holds no error",
+      [],
+      /^Reached the max retries per request limit$/,
+    ],
+  ])(
+    "an error event without a text of its own adds %s to the error of a failed sample",
+    async (_, errors, message) => {
+      IORedis.mockImplementation(() => {
+        const made = client()
+        made.pipeline = () => ({
+          llen() {},
+          exec: async () => {
+            made.on.mock.calls[0][1](new AggregateError(errors, ""))
+            throw new Error("Reached the max retries per request limit")
+          },
+        })
+        return made
+      })
+
+      await expect(waiting(["default", { connection: URL }])).rejects.toThrow(
+        message,
+      )
+    },
+  )
+
   test("an error that is itself the error event is left as it is, and so is a failure without an error event", async () => {
     const refused = new Error("connect ECONNREFUSED")
     IORedis.mockImplementationOnce(() => {

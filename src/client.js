@@ -1,5 +1,6 @@
 const http = require("http")
 const https = require("https")
+const { reason } = require("./log")
 const VERSION = require("./version")
 
 const STALE_CONNECTION_CODES = ["ECONNRESET", "ECONNABORTED", "EPIPE"]
@@ -214,9 +215,8 @@ class Client {
       return new RequestError("Request timed out.")
     }
 
-    const message = error.message || error.errors?.[0]?.message || ""
     const requestError = new RequestError(
-      `Network error (${error.code || error.name}: ${message}).`,
+      `Network error (${error.code || error.name}: ${reason(error)}).`,
     )
     requestError.retriable = reusedSocket && staleConnection(error.code)
     return requestError
