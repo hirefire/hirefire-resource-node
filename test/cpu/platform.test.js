@@ -127,6 +127,26 @@ describe("CPU.Usage platform goldens", () => {
     expect(Usage.availableCpus()).toBeCloseTo(8.0, 4)
   })
 
+  test("cedar dyno of white space only ignores memory fingerprint", () => {
+    process.env.DYNO = " "
+    closedWorld({
+      reads: {
+        [Usage.CEDAR_MEMORY_LIMIT]: fixture("cedar/memory_limit_basic.txt"),
+      },
+      nproc: 8,
+    })
+
+    expect(Usage.availableCpus()).toBeCloseTo(8.0, 4)
+  })
+
+  test("render of white space only ignores render cpu count", () => {
+    process.env.RENDER = " "
+    process.env.RENDER_CPU_COUNT = "2"
+    closedWorld({ nproc: 8 })
+
+    expect(Usage.availableCpus()).toBeCloseTo(8.0, 4)
+  })
+
   test("cedar basic formation puma master and worker proc sum", () => {
     const master = fixture("cedar/proc_basic_formation_puma_master.txt")
     const worker = fixture("cedar/proc_basic_formation_puma_worker.txt")
