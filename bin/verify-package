@@ -16,8 +16,11 @@ function fail(message) {
   process.exit(1)
 }
 
-if (lock.version !== pkg.version || lock.packages[""].version !== pkg.version) {
-  fail(`package-lock.json version ${lock.version} != ${pkg.version}`)
+const locked = [lock.version, lock.packages[""].version].filter(
+  (version) => version !== pkg.version,
+)
+if (locked.length > 0) {
+  fail(`package-lock.json version ${locked[0]} != ${pkg.version}`)
 }
 
 const indexDts = path.join(root, "types", "index.d.ts")
