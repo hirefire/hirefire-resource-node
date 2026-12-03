@@ -40,7 +40,7 @@ function describe(error) {
 
 function formatError(error) {
   return describe(error)
-    .replace(/(:\/\/)[^\s]*@/g, "$1***@")
+    .replace(/(:\/\/)[^ \t\n\v\f\r]*@/g, "$1***@")
     .replace(/(?! )[\p{C}\p{Z}]/gu, escape)
 }
 

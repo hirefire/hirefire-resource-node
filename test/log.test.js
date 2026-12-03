@@ -54,6 +54,26 @@ describe("safeLog", () => {
     expect(safeLog.formatError(new Error(message))).toBe(expected)
   })
 
+  test("formatError hides credentials that hold a white space outside ASCII", () => {
+    expect(
+      safeLog.formatError("redis://user:pa\xa0ss@word@host:6379 refused"),
+    ).toBe("redis://***@host:6379 refused")
+    expect(
+      safeLog.formatError(
+        "redis://user:pa\u{2028}ss\u{3000}@host:6379 refused",
+      ),
+    ).toBe("redis://***@host:6379 refused")
+  })
+
+  test.each([" ", "\t", "\n", "\v", "\f", "\r"])(
+    "formatError ends the credentials of a URL at the white space %j",
+    (space) => {
+      expect(safeLog.formatError(`see redis://host${space}user@example`)).toBe(
+        safeLog.formatError(`see redis://host${space}`) + "user@example",
+      )
+    },
+  )
+
   test("formatError names the class of an error and prints any other value as text", () => {
     expect(safeLog.formatError(new TypeError("bad"))).toBe("TypeError: bad")
     expect(safeLog.formatError("redis://a:b@c down")).toBe("redis://***@c down")
