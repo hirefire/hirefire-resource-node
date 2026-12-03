@@ -114,13 +114,13 @@ describe("safeLog", () => {
       "a\x00b\x1bc\x7fd\x85e",
       "a\\x00b\\x1bc\\x7fd\\x85e",
     ],
-    ["a separator below U+0100", "a b", "a\\xa0b"],
-    ["a format character below U+0100", "a­b", "a\\xadb"],
-    ["a line separator", "a b c", "a\\u2028b\\u2029c"],
-    ["a format character", "a​b﻿c", "a\\u200bb\\ufeffc"],
-    ["a wide space", "a　b", "a\\u3000b"],
+    ["a separator below U+0100", "a\xa0b", "a\\xa0b"],
+    ["a format character below U+0100", "a\xadb", "a\\xadb"],
+    ["a line separator", "a\u{2028}b\u{2029}c", "a\\u2028b\\u2029c"],
+    ["a format character", "a\u{200b}b\u{feff}c", "a\\u200bb\\ufeffc"],
+    ["a wide space", "a\u{3000}b", "a\\u3000b"],
     ["half of a surrogate pair", "a\ud800b", "a\\ud800b"],
-    ["a private use character", "ab", "a\\ue000b"],
+    ["a private use character", "a\u{e000}b", "a\\ue000b"],
     ["a character past U+FFFF", "a\u{e0001}b", "a\\U000e0001b"],
     ["the last code point", "a\u{10ffff}b", "a\\U0010ffffb"],
   ])("formatError writes %s as an escape", (_, message, expected) => {
