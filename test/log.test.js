@@ -301,7 +301,10 @@ describe("safeLog", () => {
   test.each([
     [undefined, false],
     ["", false],
+    [" ", false],
     ["0", false],
+    [" false\n", false],
+    [" 1 ", true],
     ["false", false],
     ["FALSE", false],
     ["no", false],
