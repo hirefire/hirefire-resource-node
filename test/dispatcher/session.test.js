@@ -880,6 +880,24 @@ describe("Session", () => {
     ])
   })
 
+  test("the line for a value out of range writes a name that would break it as an escape", async () => {
+    captureIngestBodies()
+    const session = configureWebOnly()
+    freezeTime(999)
+    config().buffer.sample(
+      "wor\x85ker",
+      "jqs",
+      Payload.METRIC_VALUE_LIMIT + 1e3,
+    )
+    await session.report()
+
+    expect(logger.error.mock.calls).toEqual([
+      [
+        '[HireFire] Omitting jqs seconds of "wor\\x85ker": a value is out of range.',
+      ],
+    ])
+  })
+
   test("a payload the server calls too large is not sent again, and the next one starts after it", async () => {
     nock(BASE).post("/metrics/ingest").reply(413)
     const bodies = captureIngestBodies()

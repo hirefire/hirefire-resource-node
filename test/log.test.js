@@ -216,6 +216,22 @@ describe("safeLog", () => {
     )
   })
 
+  test("quote writes a value that can be printed as its JSON text", () => {
+    for (const value of ["worker", "a b", 'say "hi"', "é 日本", "", 7, null]) {
+      expect(safeLog.quote(value)).toBe(JSON.stringify(value))
+    }
+    expect(safeLog.quote("first\nsecond\ttab")).toBe('"first\\nsecond\\ttab"')
+    expect(safeLog.quote(undefined)).toBe("undefined")
+  })
+
+  test("quote writes what JSON leaves in a text and what would break a line as an escape", () => {
+    expect(safeLog.quote("a\u{2028}b\x85c")).toBe('"a\\u2028b\\x85c"')
+    expect(safeLog.quote("a\u{2029}b\x7fc\xa0d")).toBe(
+      '"a\\u2029b\\x7fc\\xa0d"',
+    )
+    expect(safeLog.quote(["a\u{2028}b"])).toBe('["a\\u2028b"]')
+  })
+
   test.each([
     [undefined, false],
     ["", false],

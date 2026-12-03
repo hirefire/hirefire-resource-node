@@ -3,7 +3,7 @@ const Once = require("../once")
 const Payload = require("./payload")
 const FailureLog = require("./failure_log")
 const safeLog = require("../log")
-const { formatError, verbose } = safeLog
+const { formatError, quote, verbose } = safeLog
 const { RQT } = require("../strategy")
 
 class Sender {
@@ -198,7 +198,7 @@ class Sender {
           "out_of_range",
           `${name}\0${strategy}`,
           () =>
-            `[HireFire] Omitting ${strategy} seconds of ${JSON.stringify(
+            `[HireFire] Omitting ${strategy} seconds of ${quote(
               name,
             )}: a value is out of range.`,
         ),

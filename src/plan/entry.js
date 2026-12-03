@@ -1,3 +1,4 @@
+const { quote } = require("../log")
 const Plan = require("../plan")
 const { JQL, JQS } = require("../strategy")
 
@@ -42,9 +43,9 @@ class Entry {
 
   get problemMessage() {
     return PROBLEMS[this.problem]({
-      name: JSON.stringify(this.name),
-      strategy: JSON.stringify(this.strategy),
-      adapter: JSON.stringify(this.adapter),
+      name: quote(this.name),
+      strategy: quote(this.strategy),
+      adapter: quote(this.adapter),
     })
   }
 

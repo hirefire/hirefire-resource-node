@@ -4,7 +4,7 @@ const Entry = require("./plan/entry")
 const Probe = require("./probe")
 const sampleRound = require("./sample_round")
 const safeLog = require("./log")
-const { formatError, verbose } = safeLog
+const { formatError, quote, verbose } = safeLog
 const { coerceSample, formatSampleValue } = require("./sample")
 const { WRK } = require("./strategy")
 
@@ -52,9 +52,7 @@ class Sampler {
     } catch (error) {
       this._log(
         "error",
-        `Plan sampler for ${JSON.stringify(raw.name)} raised ${formatError(
-          error,
-        )}`,
+        `Plan sampler for ${quote(raw.name)} raised ${formatError(error)}`,
       )
     }
   }
@@ -72,7 +70,7 @@ class Sampler {
         "no_local_sampler",
         entry.name,
         () =>
-          `[HireFire] No config.dyno sampler is named ${JSON.stringify(
+          `[HireFire] No config.dyno sampler is named ${quote(
             entry.name,
           )}, so this process samples nothing for it. Check the name, ` +
           "or select an adapter for it in the HireFire UI.",
@@ -81,7 +79,7 @@ class Sampler {
   }
 
   async _sampleAdapter(entry, live) {
-    const name = JSON.stringify(entry.name)
+    const name = quote(entry.name)
     if (this._configuration.jobQueues.findByName(entry.name)) {
       this._once.log(
         "warn",
@@ -124,7 +122,7 @@ class Sampler {
       } else {
         this._log(
           "error",
-          `${label} for ${JSON.stringify(name)} returned ` +
+          `${label} for ${quote(name)} returned ` +
             `${formatSampleValue(value)}, expected a non-negative number. ` +
             "Sample dropped.",
         )
@@ -132,7 +130,7 @@ class Sampler {
     } catch (error) {
       this._log(
         "error",
-        `${label} for ${JSON.stringify(name)} raised ${formatError(error)}`,
+        `${label} for ${quote(name)} raised ${formatError(error)}`,
       )
     }
   }

@@ -38,10 +38,16 @@ function describe(error) {
   }
 }
 
+function oneLine(text) {
+  return text.replace(/(?! )[\p{C}\p{Z}]/gu, escape)
+}
+
 function formatError(error) {
-  return describe(error)
-    .replace(/(:\/\/)[^ \t\n\v\f\r]*@/g, "$1***@")
-    .replace(/(?! )[\p{C}\p{Z}]/gu, escape)
+  return oneLine(describe(error).replace(/(:\/\/)[^ \t\n\v\f\r]*@/g, "$1***@"))
+}
+
+function quote(value) {
+  return oneLine(String(JSON.stringify(value)))
 }
 
 function verbose() {
@@ -57,4 +63,5 @@ function safeLog(logger, level, message) {
 
 module.exports = safeLog
 module.exports.formatError = formatError
+module.exports.quote = quote
 module.exports.verbose = verbose

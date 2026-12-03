@@ -48,6 +48,18 @@ describe("Plan entry", () => {
     expect(entry({ adapter: null, strategy: "jql" }).problem).toBeNull()
   })
 
+  test("the text of a problem writes a name, an adapter, and a strategy on one line", () => {
+    const unknown = entry({ name: "wor\u{2028}ker", adapter: "bull\x85mq" })
+    const local = entry({ adapter: null, strategy: "r\u{2028}pm\x85" })
+
+    expect(unknown.problemMessage).toBe(
+      'Unknown plan adapter "bull\\x85mq" for "wor\\u2028ker". Entry skipped.',
+    )
+    expect(local.problemMessage).toBe(
+      'Unknown plan strategy "r\\u2028pm\\x85" for "worker". Entry skipped.',
+    )
+  })
+
   test("an adapter the client does not know is a problem", () => {
     const unknown = entry({ adapter: "nope" })
 

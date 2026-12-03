@@ -105,6 +105,54 @@ describe("Sampler", () => {
     ])
   })
 
+  test("a name and a rejected value that would break the log line are written as escapes", async () => {
+    config().dyno("wor\u{2028}ker\x85", () => "no\u{2028}pe\x85")
+
+    await samplePlan([local("wor\u{2028}ker\x85")])
+
+    expect(messages("error")).toEqual([
+      '[HireFire] The sampler for "wor\\u2028ker\\x85" returned string("no\\u2028pe\\x85"), expected a non-negative number. Sample dropped.',
+    ])
+  })
+
+  test("a name that would break the log line is written as an escape when its sampler raises or is missing", async () => {
+    config().dyno("wor\u{2028}ker", () => {
+      throw new Error("down")
+    })
+
+    await samplePlan([local("wor\u{2028}ker"), local("mai\x85ler")])
+
+    expect(messages("error")).toEqual([
+      '[HireFire] The sampler for "wor\\u2028ker" raised Error: down',
+    ])
+    expect(messages("warn")).toEqual([
+      '[HireFire] No config.dyno sampler is named "mai\\x85ler", so this process samples nothing for it. Check the name, or select an adapter for it in the HireFire UI.',
+    ])
+  })
+
+  test("a name that would break the log line is written as an escape when its adapter raises or wins over a local sampler", async () => {
+    Plan.ADAPTERS.broken = planAdapter({ jobQueueSize: async () => 1 })
+    Plan.ADAPTERS.broken.libraryLoaded = () => {
+      throw new TypeError("hook boom")
+    }
+    Plan.ADAPTERS.fake = planAdapter({ jobQueueSize: async () => 11 })
+    config().dyno("mai\x85ler", () => 1)
+
+    await samplePlan([
+      planned("wor\x85ker", { adapter: "broken" }),
+      planned("mai\x85ler"),
+    ])
+
+    expect(messages("error")).toEqual([
+      '[HireFire] Plan sampler for "wor\\x85ker" raised TypeError: hook boom',
+    ])
+    expect(messages("warn")).toEqual([
+      '[HireFire] A HireFire UI adapter is configured for "mai\\x85ler", so config.dyno("mai\\x85ler") ' +
+        "with a local sampler is ignored. You can remove that local configuration. " +
+        "The UI adapter is used instead.",
+    ])
+  })
+
   test.each([
     ["32 characters of two bytes", "é".repeat(32), "é".repeat(32)],
     ["40 characters of two bytes", "é".repeat(40), `${"é".repeat(32)}…`],

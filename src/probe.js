@@ -60,7 +60,7 @@ class Probe {
       safeLog(
         logger,
         "info",
-        `[HireFire] sample adapter=${JSON.stringify(op.adapter)} strategy=${
+        `[HireFire] sample adapter=${safeLog.quote(op.adapter)} strategy=${
           op.strategy
         } queues=${queues} ms=${op.ms}`,
       )
