@@ -107,7 +107,7 @@ describe("Host", () => {
       ])
     })
 
-    async function runAgainstServer(name) {
+    async function runAgainstServer(name, variables = {}) {
       const paths = new Set()
       const server = http.createServer((request, response) => {
         if (fromClient(request)) paths.add(request.url)
@@ -137,6 +137,7 @@ describe("Host", () => {
               HIREFIRE_TOKEN: "host-token",
               HIREFIRE_DATA_URL: `http://127.0.0.1:${server.address().port}`,
               DYNO: "web.1",
+              ...variables,
             },
             timeout: 6_000,
           },
@@ -203,6 +204,35 @@ describe("Host", () => {
         outcome: 0,
         paths: ["/metrics/ingest"],
       })
+    }, 15_000)
+
+    test("proxy variables of the environment are not followed", async () => {
+      const proxied = []
+      const proxy = http.createServer((request, response) => {
+        if (fromClient(request)) proxied.push(request.url)
+        response.writeHead(502).end()
+      })
+      proxy.on("connect", (request, socket) => {
+        proxied.push(request.url)
+        socket.end("HTTP/1.1 502 Bad Gateway\r\n\r\n")
+      })
+      await new Promise((resolve) => proxy.listen(0, "127.0.0.1", resolve))
+      const url = `http://127.0.0.1:${proxy.address().port}`
+
+      const result = await runAgainstServer("request.js", {
+        NODE_USE_ENV_PROXY: "1",
+        HTTP_PROXY: url,
+        HTTPS_PROXY: url,
+        ALL_PROXY: url,
+        http_proxy: url,
+        https_proxy: url,
+        all_proxy: url,
+      })
+      proxy.closeAllConnections()
+      await new Promise((resolve) => proxy.close(resolve))
+
+      expect(result).toEqual({ outcome: 0, paths: ["/metrics/ingest"] })
+      expect(proxied).toEqual([])
     }, 15_000)
   })
 })
