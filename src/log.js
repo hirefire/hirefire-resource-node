@@ -50,8 +50,18 @@ function oneLine(text) {
   return text.replace(/(?! )[\p{C}\p{Z}]/gu, escape)
 }
 
+function hideCredentials(text) {
+  return text.replace(/[^ \t\n\v\f\r]+/g, (run) => {
+    const start = run.indexOf("://")
+    const stop = start < 0 ? -1 : run.lastIndexOf("@")
+    return stop >= start + 3
+      ? `${run.slice(0, start + 3)}***${run.slice(stop)}`
+      : run
+  })
+}
+
 function formatError(error) {
-  return oneLine(describe(error).replace(/(:\/\/)[^ \t\n\v\f\r]*@/g, "$1***@"))
+  return oneLine(hideCredentials(describe(error)))
 }
 
 function quote(value) {

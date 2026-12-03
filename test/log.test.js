@@ -74,6 +74,36 @@ describe("safeLog", () => {
     },
   )
 
+  test("formatError hides in every run what lies between its first :// and its last @", () => {
+    const pattern = /(:\/\/)[^ \t\n\v\f\r]*@/g
+    const alphabet = [":", "/", "/", "@", "a", "b", " "]
+    let state = 20261203
+    const next = () => {
+      state ^= state << 13
+      state ^= state >>> 17
+      state ^= state << 5
+      return state >>> 0
+    }
+
+    for (let round = 0; round < 5000; round++) {
+      const text = Array.from(
+        { length: 1 + (next() % 40) },
+        () => alphabet[next() % alphabet.length],
+      ).join("")
+
+      expect(safeLog.formatError(text)).toBe(text.replace(pattern, "$1***@"))
+    }
+  })
+
+  test("formatError takes less than two seconds for thousands of URLs in one run", () => {
+    const text = "http://a,".repeat(16000)
+    const started = performance.now()
+    const formatted = safeLog.formatError(new Error(text))
+
+    expect(performance.now() - started).toBeLessThan(2000)
+    expect(formatted).toBe(`Error: ${text}`)
+  })
+
   test("formatError names the class of an error and prints any other value as text", () => {
     expect(safeLog.formatError(new TypeError("bad"))).toBe("TypeError: bad")
     expect(safeLog.formatError("redis://a:b@c down")).toBe("redis://***@c down")
