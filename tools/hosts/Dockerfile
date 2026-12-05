@@ -1,5 +1,6 @@
 FROM node:24-slim
 WORKDIR /app
+ENV npm_config_min_release_age=14 npm_config_ignore_scripts=true
 COPY package.json ./
 RUN npm install --no-audit --no-fund --loglevel=error
 COPY hirefire-resource.tgz ./
