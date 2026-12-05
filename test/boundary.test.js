@@ -707,7 +707,7 @@ describe("the client at its boundary", () => {
           { name: "mailer", strategy: "jqs" },
         ])
       configure((config) => {
-        config.dyno("worker", () => "12")
+        config.dyno("worker", () => "12 jobs")
         config.dyno("mailer", () => -1)
       })
       await pass(1)
@@ -715,7 +715,7 @@ describe("the client at its boundary", () => {
       expect(ingested("worker", "jqs")).toEqual({})
       expect(ingested("mailer", "jqs")).toEqual({})
       expect(logged("E")).toEqual([
-        'E [HireFire] The sampler for "worker" returned string("12"), expected a non-negative number. Sample dropped.',
+        'E [HireFire] The sampler for "worker" returned string("12 jobs"), expected a non-negative number. Sample dropped.',
         'E [HireFire] The sampler for "mailer" returned number("-1"), expected a non-negative number. Sample dropped.',
       ])
     })

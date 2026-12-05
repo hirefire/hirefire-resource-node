@@ -1,10 +1,22 @@
 const { quote } = require("./log")
 
+const TEXT = /^[ \t\r\n]*([0-9]+(?:\.[0-9]+)?)[ \t\r\n]*$/
+
 function coerceSample(value) {
-  const number = typeof value === "bigint" ? Number(value) : value
+  const number =
+    typeof value === "bigint"
+      ? Number(value)
+      : typeof value === "string"
+        ? parseText(value)
+        : value
   return typeof number === "number" && Number.isFinite(number) && number >= 0
     ? number
     : null
+}
+
+function parseText(text) {
+  const match = TEXT.exec(text)
+  return match ? Number(match[1]) : null
 }
 
 function formatSampleValue(value) {

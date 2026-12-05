@@ -9,7 +9,7 @@ declare class Configuration {
   dyno(name: string): void
   dyno(
     name: string,
-    sampler: () => number | bigint | Promise<number | bigint>,
+    sampler: () => number | bigint | string | Promise<number | bigint | string>,
   ): void
 }
 declare namespace Configuration {

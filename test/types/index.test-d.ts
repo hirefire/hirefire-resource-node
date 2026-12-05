@@ -29,6 +29,8 @@ expectType<typeof configuration>(
     expectType<void>(config.dyno("worker", () => 1))
     expectType<void>(config.dyno("worker", () => BigInt(1)))
     expectType<void>(config.dyno("worker", async () => BigInt(1)))
+    expectType<void>(config.dyno("worker", () => "1"))
+    expectType<void>(config.dyno("worker", async () => "1.5"))
   }),
 )
 expectType<typeof configuration>(HireFire.boot())

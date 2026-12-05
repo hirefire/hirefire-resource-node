@@ -187,6 +187,49 @@ describe("Sampler", () => {
     expect(lines).toEqual([])
   })
 
+  test.each([
+    ["0", 0],
+    [" 42\n", 42],
+    ["\t7\r\n", 7],
+    ["007", 7],
+    ["010", 10],
+    ["1.123", 1.123],
+    ["1.50", 1.5],
+  ])("a string of %j is recorded as the number %s", async (text, number) => {
+    config().dyno("worker", async () => text)
+
+    await samplePlan([local("worker", "jqs")])
+
+    expect(recorded()).toEqual({ worker: { jqs: number } })
+    expect(lines).toEqual([])
+  })
+
+  test.each([
+    "",
+    " ",
+    "-1",
+    "+5",
+    ".5",
+    "5.",
+    "1e3",
+    "0x10",
+    "1_000",
+    "NaN",
+    "Infinity",
+    "5 jobs",
+    "1 2",
+    "\u0663",
+    "\u00a05",
+    `1${"0".repeat(400)}`,
+  ])("a string of %j is dropped", async (text) => {
+    config().dyno("worker", () => text)
+
+    await samplePlan([local("worker", "jqs")])
+
+    expect(recorded()).toEqual({})
+    expect(messages("error")).toHaveLength(1)
+  })
+
   test("a BigInt past the largest number is dropped", async () => {
     config().dyno("worker", () => 10n ** 400n)
 
@@ -201,7 +244,7 @@ describe("Sampler", () => {
   })
 
   test("a value that is not a number from zero up is dropped and named in the log", async () => {
-    const values = ["10", null, -1, Infinity, NaN, true, undefined, -5n]
+    const values = ["10 jobs", null, -1, Infinity, NaN, true, undefined, -5n]
     const count = values.length
     config().dyno("worker", () => values.shift())
 
@@ -210,7 +253,7 @@ describe("Sampler", () => {
     expect(recorded()).toEqual({})
     expect(messages("error")).toEqual(
       [
-        'string("10")',
+        'string("10 jobs")',
         'null("null")',
         'number("-1")',
         'number("Infinity")',
