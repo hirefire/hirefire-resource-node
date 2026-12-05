@@ -716,6 +716,10 @@ describe("Thread", () => {
       expect(startWith(() => fakeWorker())).toBeNull()
 
       Thread.ENABLED = true
+      HireFire.configuration.dispatchThread = false
+      expect(startWith(() => fakeWorker())).toBeNull()
+      HireFire.configuration.dispatchThread = null
+
       jest.spyOn(Thread, "file").mockReturnValueOnce(null)
       expect(startWith(() => fakeWorker())).toBeNull()
 
@@ -874,6 +878,20 @@ describe("Thread", () => {
 
       await until(() => requests.length > 0)
       expect(requests[0].at - started).toBeGreaterThanOrEqual(1000)
+    }, 15_000)
+
+    test("sends its first pass at once without a hold", async () => {
+      const requests = await ingest()
+      open()
+      const started = Date.now()
+      port.postMessage({
+        type: "tick",
+        data: { worker: { jqs: { [Math.floor(started / 1000)]: 42 } } },
+        state: state(),
+      })
+
+      await until(() => requests.length > 0)
+      expect(requests[0].at - started).toBeLessThan(1000)
     }, 15_000)
 
     test("claims the empty seconds of the web process up to the second of the tick", async () => {
