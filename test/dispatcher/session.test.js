@@ -444,10 +444,10 @@ describe("Session", () => {
     await session.report()
 
     expect(config().buffer.flush()).toEqual({})
-    expect(session.failing).toBe(true)
+    expect(session._sender.failing).toBe(true)
   })
 
-  test("a session is failing from a failed dispatch until the next one that succeeds", async () => {
+  test("its sender is failing from a failed dispatch until the next one that succeeds", async () => {
     let status = 500
     nock(BASE)
       .persist()
@@ -455,14 +455,14 @@ describe("Session", () => {
       .reply(() => [status])
     const session = configureWebOnly()
     freezeTime(1000)
-    expect(session.failing).toBe(false)
+    expect(session._sender.failing).toBe(false)
 
     await session.flush()
-    expect(session.failing).toBe(true)
+    expect(session._sender.failing).toBe(true)
 
     status = 200
     await session.flush()
-    expect(session.failing).toBe(false)
+    expect(session._sender.failing).toBe(false)
   })
 
   test("empty plan with local samplers still holds lease", async () => {

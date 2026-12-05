@@ -3,6 +3,8 @@
 const { rule } = require("./verdicts")
 
 const SESSION = "src/dispatcher/session.js"
+const SENDER = "src/dispatcher/sender.js"
+const LOOP = "src/dispatcher/loop.js"
 const LEASE = "src/lease.js"
 const PG_BOSS = "src/macro/pg_boss.js"
 
@@ -31,13 +33,13 @@ rule(
     replacement: '""',
     on: /^\s+"[a-z]+(_[a-z]+)+",$/,
     files:
-      /^src\/(sampler|lease|middleware|configuration|dispatcher\/session)\.js$/,
+      /^src\/(sampler|lease|middleware|configuration|dispatcher\/sender)\.js$/,
   },
   "equivalent",
   "the kind of a once-only line only keeps its keys apart from those of another kind, and an empty kind still differs from every other",
 )
 rule(
-  { file: SESSION, mutator: "number", original: "5", replacement: "6" },
+  { file: SENDER, mutator: "number", original: "5", replacement: "6" },
   "equivalent",
   "five doublings of the lowest dispatch frequency already pass the limit of 30 seconds, so a sixth changes no interval",
 )
@@ -53,7 +55,7 @@ rule(
 )
 rule(
   {
-    file: SESSION,
+    file: LOOP,
     mutator: "statement",
     original: "this._sleepers.delete(sleeper)",
   },

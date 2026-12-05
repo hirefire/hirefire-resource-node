@@ -27,7 +27,7 @@ class Dispatcher {
     try {
       session.halt()
       if (flush) {
-        await this._flush(session)
+        await session.finish(Dispatcher.JOIN_TIMEOUT)
       } else {
         this._configuration.buffer.discard()
         session.abandon()
@@ -38,24 +38,6 @@ class Dispatcher {
     } finally {
       this._stopping = false
     }
-  }
-
-  async _flush(session) {
-    if (!(await session.join(Dispatcher.JOIN_TIMEOUT))) {
-      this._log(
-        "warn",
-        "The dispatch loop did not stop within " +
-          `${Dispatcher.JOIN_TIMEOUT} seconds. The final flush is skipped.`,
-      )
-      return session.abandon()
-    }
-
-    if (session.failing) {
-      this._log("warn", "The last dispatch failed. The final flush is skipped.")
-    } else {
-      await session.flush()
-    }
-    await session.close()
   }
 
   running() {
