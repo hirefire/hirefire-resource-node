@@ -36,6 +36,7 @@ describe("BullMQ", () => {
     await redis.flushdb()
     defaultQueue = new Queue("default", { connection: queueConnection() })
     mailerQueue = new Queue("mailer", { connection: queueConnection() })
+    for (const queue of ["default", "mailer"]) await created(queue)
     jest.useFakeTimers({
       now: Date.now(),
       doNotFake: [
@@ -51,6 +52,14 @@ describe("BullMQ", () => {
       ],
     })
   })
+
+  async function created(queue) {
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      if (await redis.exists(`bull:${queue}:meta`)) return
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+    throw new Error(`BullMQ did not create the queue ${queue}`)
+  }
 
   async function running(queue, ...ids) {
     await redis.lpush(`bull:${queue}:active`, ...ids)
@@ -619,6 +628,7 @@ describe("BullMQ", () => {
     try {
       await alt.flushdb()
       await alt.rpush("bull:altq:wait", "1")
+      await alt.hset("bull:altq:meta", "opts.maxLenEvents", "10000")
       await sampleRound.run(new Map(), async () => {
         expect(await jobQueueSize({ connection: redisURL })).toBe(1)
         expect(
@@ -651,9 +661,44 @@ describe("BullMQ", () => {
     ).rejects.toThrow()
   })
 
-  test("jobQueueSize all-queues is 0 on empty Redis", async () => {
+  test("a sample of a Redis without a BullMQ queue fails and says why", async () => {
     await redis.flushdb()
+    const why =
+      /^No BullMQ queue is in this Redis\. .*BullMQ's PostgreSQL backend/
+
+    await expect(jobQueueSize({ connection: redisURL })).rejects.toThrow(why)
+    await expect(jobQueueWorking({ connection: redisURL })).rejects.toThrow(why)
+  })
+
+  test("a sample of queues that are not in this Redis fails and names them", async () => {
+    await expect(
+      jobQueueSize("critical", { connection: redisURL }),
+    ).rejects.toThrow(/^No BullMQ queue named "critical" is in this Redis\. /)
+    await expect(
+      jobQueueWorking("critical", "urgent", { connection: redisURL }),
+    ).rejects.toThrow(
+      /^No BullMQ queue named "critical", "urgent" is in this Redis\. /,
+    )
+  })
+
+  test("a sample counts its queues that are in Redis beside one that is not", async () => {
+    await defaultQueue.add("liveJob", {})
+    await running("default", "a1")
+
+    expect(
+      await jobQueueSize("default", "critical", { connection: redisURL }),
+    ).toBe(2)
+    expect(
+      await jobQueueWorking("critical", "default", { connection: redisURL }),
+    ).toBe(1)
+  })
+
+  test("an all-queues sample finds a queue that BullMQ created and that holds no job", async () => {
+    await redis.flushdb()
+    await redis.hset("bull:idle:meta", "opts.maxLenEvents", "10000")
+
     expect(await jobQueueSize({ connection: redisURL })).toBe(0)
+    expect(await jobQueueWorking({ connection: redisURL })).toBe(0)
   })
 
   test("jobQueueWorking idle is zero", async () => {
@@ -673,7 +718,6 @@ describe("BullMQ", () => {
     expect(working).toBe(3)
     expect(await jobQueueWorking("default", { connection: redisURL })).toBe(1)
     expect(await jobQueueWorking("mailer", { connection: redisURL })).toBe(2)
-    expect(await jobQueueWorking("critical", { connection: redisURL })).toBe(0)
     expect(
       await jobQueueWorking("default", "mailer", { connection: redisURL }),
     ).toBe(3)

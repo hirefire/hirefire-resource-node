@@ -18,7 +18,7 @@ This package integrates Node.js applications running on [Heroku] with [HireFire]
 
 **Supported worker libraries:**
 
-- BullMQ 4+ (size only, no job queue latency, needs the `ioredis` package)
+- BullMQ 4+ on Redis (size only, no job queue latency, needs the `ioredis` package). The PostgreSQL backend of BullMQ 6 is not supported
 - Bull 4+ (classic OptimalBits/bull, size only, no job queue latency, needs the `ioredis` package)
 - pg-boss 10 to 12 (job queue size and latency via read-only SQL, versions 11 and 12 require Node.js 22+, needs the `pg` package)
 
@@ -86,7 +86,7 @@ Version 2.0 pushes every metric to HireFire, where 1.x answered a poll for job m
 - **Required changes:** A `HireFire.configure` callback has to be synchronous. An app that reaches HireFire through a proxy that signs the connection with its own certificate has to trust the CA of that proxy, for example with `NODE_EXTRA_CA_CERTS`, because `NODE_TLS_REJECT_UNAUTHORIZED=0` no longer applies to these requests. A `config.dyno` sampler has to return a non-negative number or `BigInt`, or a string that holds one in plain decimal digits, such as `"5"` or `"1.5"`, which is what `pg` returns for `COUNT(*)`. One that returns `null` or another string needs a change. A dyno name takes one sampler, and names are compared without case, so a `HireFire.configure` callback that declares one may run once in a process. A BullMQ sample without queue names has to name its queues when listing them takes more than 2 seconds.
 - **Where a sampler runs:** A `config.dyno` sampler runs from a timer of the library, in one process of the app at a time, which can be a worker. 1.x called it in the web process.
 - **Lines that can go:** `config.dyno("web")` without a sampler, which does nothing now. The `connectionOptions.tls` setting that 1.x needed for BullMQ samples on Heroku. The `fastify-plugin` package, when the app installed it for the HireFire plugin alone.
-- **Metrics that read differently:** Request queue time counts a wait of more than 60 seconds as 60 seconds. BullMQ `jobQueueSize` counts prioritized jobs, and no longer counts the due delayed jobs of a paused queue.
+- **Metrics that read differently:** Request queue time counts a wait of more than 60 seconds as 60 seconds. BullMQ `jobQueueSize` counts prioritized jobs, and no longer counts the due delayed jobs of a paused queue. A BullMQ sample fails when none of its queues is in Redis, where 1.x read 0.
 
 Every change is listed in [CHANGELOG.md](https://github.com/hirefire/hirefire-resource-node/blob/master/CHANGELOG.md).
 

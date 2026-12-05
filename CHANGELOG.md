@@ -44,6 +44,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On Heroku, BullMQ samples over `rediss://` connect to Redis without certificate verification, as Heroku Key-Value Store requires. `connectionOptions.tls` sets it otherwise. 1.x needed that option on every sample.
 - Breaking: A BullMQ sample without queue names fails with `SampleIncompleteError`, exported from `hirefire-resource/errors`, when listing the queues takes more than 2 seconds, and the error asks for queue names. 1.x had no limit.
 - Breaking: BullMQ `jobQueueSize` leaves out the waiting jobs of a paused queue and keeps counting the jobs being processed. A paused worker (`Worker#pause`) does not pause the queue. 1.x counted the active and due delayed jobs of a paused queue.
+- Breaking: A BullMQ sample fails when none of its queues is in Redis, and the error says that BullMQ's PostgreSQL backend and a prefix other than `bull` are not supported. A queue is in Redis once BullMQ created it or added a job to it. 1.x counted 0.
 - Breaking: Requests to HireFire verify the certificate of the server also when `NODE_TLS_REJECT_UNAUTHORIZED=0` is set. 1.x followed the variable. An app that reaches HireFire through a proxy that signs the connection with its own certificate has to trust the CA of that proxy, for example with `NODE_EXTRA_CA_CERTS`.
 
 ### Deprecated

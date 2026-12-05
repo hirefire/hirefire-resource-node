@@ -24,7 +24,7 @@ for _, id in ipairs(active) do
 end
 return {#active, running}`
 
-async function sample(args, states, commands, count) {
+async function sample(args, states, commands, count, { absent } = {}) {
   const { queues: given, options } = unpack(args)
   const named = normalizeQueues(given, { allowEmpty: true })
   const redis = connect(options)
@@ -36,14 +36,21 @@ async function sample(args, states, commands, count) {
   try {
     const queues = named.length > 0 ? named : await discover(redis, states)
     const pipeline = redis.pipeline()
-    for (const queue of queues) commands(pipeline, `bull:${queue}:`)
+    for (const queue of queues) {
+      if (absent) pipeline.exists(`bull:${queue}:meta`)
+      commands(pipeline, `bull:${queue}:`)
+    }
 
     const replies = (await pipeline.exec()).map(reply)
     const width = replies.length / queues.length
     let total = 0
+    let found = false
     queues.forEach((_queue, index) => {
-      total += count(replies.slice(index * width, (index + 1) * width))
+      const own = replies.slice(index * width, (index + 1) * width)
+      if (absent) found = Number(own.shift()) > 0 || found
+      total += count(own)
     })
+    if (absent && !found) throw absent(named)
     return Math.max(0, total)
   } catch (error) {
     const why = refused && refused !== error ? reason(refused) : ""

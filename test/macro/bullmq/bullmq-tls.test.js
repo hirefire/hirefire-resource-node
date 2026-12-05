@@ -49,6 +49,7 @@ describe("BullMQ over TLS with a certificate that no trust store knows", () => {
     redis = new IORedis(`redis://127.0.0.1:${redisPort}/0`)
     await redis.flushdb()
     await redis.lpush("bull:default:wait", "1", "2", "3")
+    await redis.hset("bull:default:meta", "opts.maxLenEvents", "10000")
   })
 
   afterEach(async () => {

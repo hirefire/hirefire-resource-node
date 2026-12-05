@@ -21,6 +21,7 @@ const redis = new IORedis(process.env.REDIS_URL)
   const pipeline = redis.pipeline()
   for (let index = 0; index < 200; index += 1) pipeline.lpush("bull:default:wait", String(index))
   for (let index = 0; index < 50; index += 1) pipeline.lpush("bull:mailers:wait", String(index))
+  for (const queue of ["default", "mailers", "other"]) pipeline.hset(`bull:${queue}:meta`, "opts.maxLenEvents", "10000")
   for (let index = 0; index < 600; index += 1) {
     const queue = ["default", "mailers", "other"][index % 3]
     const at = Date.now() + (index < 300 ? -60000 : 3600000)
