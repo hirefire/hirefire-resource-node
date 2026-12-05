@@ -25,6 +25,10 @@ const SLOTS = {
   "pg-boss-11": 9,
   "pg-boss-12": 1,
 }
+// A clone of node_modules where the file system can make one: clonefile on
+// macOS, a reflink on Linux, and a plain copy where neither is possible.
+const COPY_FLAGS =
+  process.platform === "darwin" ? ["-cR"] : ["-R", "--reflink=auto"]
 const directory = path.join(results, process.env.TOOLS_RUN || "mutation")
 const record = path.join(directory, "mutants.jsonl")
 const node = path.join(
@@ -167,7 +171,7 @@ function prepare() {
     const target = tree(`core-${index}`)
     sh(path.join(root, "tools", "bin", "sandbox"), [target])
     if (!fs.existsSync(path.join(target, "node_modules"))) {
-      sh("cp", ["-cR", path.join(base, "node_modules"), target])
+      sh("cp", [...COPY_FLAGS, path.join(base, "node_modules"), target])
     }
   }
   for (const cell of packageCells()) {
@@ -178,7 +182,7 @@ function prepare() {
       slot ? [target, String(slot)] : [target],
     )
     if (!fs.existsSync(path.join(target, "node_modules"))) {
-      sh("cp", ["-cR", path.join(base, "node_modules"), target])
+      sh("cp", [...COPY_FLAGS, path.join(base, "node_modules"), target])
       const packages =
         cell.package === "bullmq" || cell.package === "bull"
           ? [`${cell.package}@${cell.major}`, "ioredis"]
