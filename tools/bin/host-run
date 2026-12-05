@@ -17,8 +17,9 @@ compose() {
 }
 
 compose build --build-arg "NEXT_EXTRA=${NEXT_EXTRA:-}" hosts > "tools/results/${HOST_RUN:-hosts}/build.log" 2>&1
+redis="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "${project}-redis-9")"
 compose run --rm \
-  -e "REDIS_URL=redis://${project}-redis-9:6379/0" \
+  -e "REDIS_URL=redis://${redis}:6379/0" \
   -e "HOST_ONLY=${HOST_ONLY:-}" \
   -v "$PWD/tools/results/${HOST_RUN:-hosts}:/out" \
   hosts > "tools/results/${HOST_RUN:-hosts}/run.log" 2>&1
