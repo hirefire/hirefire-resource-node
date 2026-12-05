@@ -21,5 +21,6 @@ redis="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{e
 compose run --rm \
   -e "REDIS_URL=redis://${redis}:6379/0" \
   -e "HOST_ONLY=${HOST_ONLY:-}" \
+  -e "HOST_VERBOSE=${HOST_VERBOSE:-}" \
   -v "$PWD/tools/results/${HOST_RUN:-hosts}:/out" \
   hosts > "tools/results/${HOST_RUN:-hosts}/run.log" 2>&1

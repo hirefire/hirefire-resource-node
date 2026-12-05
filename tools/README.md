@@ -35,6 +35,10 @@ Run every script from the repository root with the first Node.js of `.tool-versi
 
 `npm run coverage` runs every cell with coverage and prints lines and branches per file, merged over all cells. The Nest 12 cells add nothing to it, because their runner does not instrument.
 
+## Hosts
+
+`HOST_ONLY=<pattern>` runs the hosts whose names match, and `HOST_VERBOSE=1` records in each result whether the host sends from the dispatch thread or from its event loop.
+
 ## Results
 
 No result is committed to this repository. Results worth keeping are stored in the canon, under `hirefire-resource/node-audit/results/`, through `bin/keep-results`, which removes the paths of the machine.

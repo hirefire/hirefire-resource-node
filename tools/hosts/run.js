@@ -7,6 +7,7 @@ const ServerProcess = require("./lib/server_process")
 
 const only = process.env.HOST_ONLY ? new RegExp(process.env.HOST_ONLY) : null
 const REDIS_URL = process.env.REDIS_URL
+const BLOCK_SECONDS = 5
 const PLAN = {
   job_queues: [
     { name: "worker", strategy: "jqs", adapter: "bullmq", queues: ["default"] },
@@ -17,13 +18,13 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-function get(port) {
+function get(port, path = "/") {
   return new Promise((resolve) => {
     const request = http.get(
       {
         host: "127.0.0.1",
         port,
-        path: "/",
+        path,
         headers: { "X-Request-Start": String(Date.now() - 7) },
       },
       (response) => {
@@ -84,6 +85,41 @@ function summarize(requests) {
   }
 }
 
+async function block(server, port) {
+  const from = Date.now()
+  const status = await get(port, `/?sleep=${BLOCK_SECONDS}`)
+  const to = Date.now()
+  await sleep(1500)
+  const ingest = (await server.requests(from - 3000, true)).filter(
+    (request) => request.path === "/metrics/ingest",
+  )
+  const during = ingest.filter(
+    (request) => request.at >= from && request.at <= to,
+  )
+  const arrivals = {}
+  for (const request of ingest.filter((request) => request.at <= to + 1500)) {
+    ;(arrivals[request.port] = arrivals[request.port] || []).push(request.at)
+  }
+  let longestGap = 0
+  for (const times of Object.values(arrivals)) {
+    times.sort((a, b) => a - b)
+    for (let index = 1; index < times.length; index += 1) {
+      longestGap = Math.max(longestGap, times[index] - times[index - 1])
+    }
+  }
+  return {
+    seconds: BLOCK_SECONDS,
+    status,
+    response_after_ms: to - from,
+    ingest_requests_during: during.length,
+    rqt_samples_during: summarize(during).sending_connections.reduce(
+      (sum, sender) => sum + sender.rqt_samples,
+      0,
+    ),
+    longest_gap_ms: longestGap,
+  }
+}
+
 async function scenario(spec) {
   const server = await ServerProcess.start()
   await server.plan(spec.plan || { job_queues: [] }, 1)
@@ -102,6 +138,7 @@ async function scenario(spec) {
       HIREFIRE_DATA_URL: server.url,
       PORT: String(port),
       NODE_OPTIONS: "--trace-warnings",
+      ...(process.env.HOST_VERBOSE ? { HIREFIRE_VERBOSE: "1" } : {}),
       ...spec.env,
     },
     stdio: ["ignore", "pipe", "pipe"],
@@ -132,6 +169,7 @@ async function scenario(spec) {
       }
       result.app_responses = statuses
     }
+    if (spec.block) result.block = await block(server, port)
     await sleep(6000)
     const before = await server.requests(0, true)
     Object.assign(result, summarize(before))
@@ -173,6 +211,9 @@ async function scenario(spec) {
         .map((line) => line.replace(/\d+/g, "N").trim().slice(0, 200)),
     ),
   ].slice(0, 8)
+  result.dispatch = [
+    ...new Set(text.match(/\[HireFire\] Dispatching from [^\n"]*/g) || []),
+  ]
   await server.stop()
   return result
 }
@@ -208,12 +249,14 @@ async function main() {
       command: ["node", "apps/app.js"],
       env: { ...web, HOST_KIND: kind },
       requests: true,
+      block: true,
     })
     specs.push({
       name: `${kind}-cluster`,
       command: ["node", "apps/app.js"],
       env: { ...web, HOST_KIND: kind, HOST_CLUSTER: "1" },
       requests: true,
+      block: kind === "express",
     })
   }
   specs.push({
@@ -221,6 +264,7 @@ async function main() {
     command: ["npx", "pm2-runtime", "start", "apps/app.js", "-i", "2"],
     env: { ...web, HOST_KIND: "express", PM2_HOME: "/tmp/pm2" },
     requests: true,
+    block: true,
     boot: 7000,
   })
   specs.push({
@@ -229,6 +273,7 @@ async function main() {
     cwd: "/app/watt",
     env: web,
     requests: true,
+    block: true,
     boot: 8000,
   })
   specs.push({
@@ -346,6 +391,7 @@ async function main() {
         cwd: `/next${major}`,
         env: { ...web, NEXT_TELEMETRY_DISABLED: "1" },
         requests: true,
+        block: true,
         boot: 6000,
         next: true,
       }),

@@ -12,5 +12,11 @@ console.log(
 
 const app = require("express")()
 app.use(require("hirefire-resource/middleware/express"))
-app.get("/", (req, res) => res.send("ok"))
+app.get("/", (req, res) => {
+  const seconds = Number(req.query.sleep)
+  if (seconds > 0) {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, seconds * 1000)
+  }
+  res.send("ok")
+})
 app.listen(Number(process.env.PORT))
