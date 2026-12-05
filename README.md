@@ -37,6 +37,12 @@ A worker thread with no client above it starts with `configure` or `boot` like a
 
 After `await HireFire.reset()`, nothing starts again until `configure` or `boot` runs, so a request that is still being served during a shutdown does not restart it.
 
+**A busy event loop:**
+
+A process that reports starts one worker thread of the client, which sends the metrics and reads the CPU. The middleware measures each request on the thread of the app and hands the measurement over, so request queue time and CPU keep reaching HireFire while a request blocks the event loop, for example with server-side rendering or a large JSON body. The thread adds about 8 to 16 MB of memory to each process that reports, depending on the Node.js version, and up to about 25 MB after requests to HireFire have failed for a while.
+
+When the thread cannot start, or its file is not on disk, as in a bundle that leaves out the files of the package, the client sends from the event loop of the app and reports nothing while that loop is blocked.
+
 **Connections on Heroku:**
 
 On a Heroku dyno, BullMQ and Bull samples over `rediss://` and pg-boss samples connect without certificate verification, because Heroku Key-Value Store and Heroku Postgres use certificates that no trust store knows. This holds for every Redis and every database that a sample reaches from a dyno. An explicit setting always wins:

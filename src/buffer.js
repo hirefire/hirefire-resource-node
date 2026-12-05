@@ -8,6 +8,7 @@ class MetricsBuffer {
   constructor(ttl = 60) {
     this._metrics = Object.create(null)
     this._ttl = ttl
+    this.onSample = null
   }
 
   sample(name, strategy, value) {
@@ -28,6 +29,7 @@ class MetricsBuffer {
     } else {
       series[timestamp] = value
     }
+    this.onSample?.()
   }
 
   flush() {
@@ -50,6 +52,18 @@ class MetricsBuffer {
 
       const existing = series[second] ?? EMPTY_BUCKET
       series[second] = clampRqt(existing.sum + sum, existing.count + count)
+    }
+  }
+
+  absorb(data) {
+    for (const [name, strategies] of Object.entries(data)) {
+      for (const [strategy, values] of Object.entries(strategies)) {
+        if (rqt(strategy)) {
+          this.repopulate(name, strategy, values)
+        } else {
+          Object.assign(this._seriesFor(name, strategy), values)
+        }
+      }
     }
   }
 

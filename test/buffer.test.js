@@ -83,6 +83,33 @@ describe("MetricsBuffer", () => {
     expect(Object.keys(buffer.flush())).toHaveLength(0)
   })
 
+  test("absorb adds request queue time to what the buffer holds and sets other values", () => {
+    freezeTime(100)
+    buffer.sample("web", "rqt", 10)
+    buffer.sample("worker", "jqs", 1)
+
+    buffer.absorb({
+      web: { rqt: { 100: { sum: 20, count: 2 } } },
+      worker: { jqs: { 100: 5, 99: 4 } },
+    })
+
+    expect(buffer.flush()).toEqual({
+      web: { rqt: { 100: { sum: 30, count: 3 } } },
+      worker: { jqs: { 99: 4, 100: 5 } },
+    })
+  })
+
+  test("a sample calls the hook, and a value that is not taken does not", () => {
+    const hook = jest.fn()
+    buffer.onSample = hook
+
+    buffer.sample("web", "rqt", 10)
+    buffer.sample("web", "rqt", NaN)
+    buffer.absorb({ worker: { jqs: { 100: 5 } } })
+
+    expect(hook).toHaveBeenCalledTimes(1)
+  })
+
   test("multi strategy under one name", () => {
     freezeTime(100)
     buffer.sample("web", "rqt", 12)

@@ -4,14 +4,15 @@ const RQT_BACKFILL_LIMIT = 60
 const METRIC_VALUE_LIMIT = 1e15
 const EMPTY_BUCKET = Object.freeze({ sum: 0, count: 0 })
 
-function build(data, { liveness, since, trace }, omitted) {
+function build(data, { liveness, since, until, trace }, omitted) {
   const series = new Map()
   let watermark = null
 
   if (liveness) {
-    const claimed = claim(data[liveness]?.[RQT], since)
+    const claimed = claim(data[liveness]?.[RQT], since, until)
     series.set(liveness, { [RQT]: claimed })
-    watermark = Math.max(...Object.keys(claimed).map(Number))
+    const seconds = Object.keys(claimed).map(Number)
+    if (seconds.length > 0) watermark = Math.max(...seconds)
   }
 
   for (const [name, strategies] of Object.entries(data)) {
@@ -44,12 +45,13 @@ function withoutTrace(entries) {
   return [first, ...entries.slice(1)]
 }
 
-function claim(buckets, since) {
+function claim(buckets, since, until = null) {
   const now = Math.floor(Date.now() / 1000)
-  const next = since == null ? now : since + 1
+  const last = until == null ? now : Math.min(until, now)
+  const next = since == null ? last : since + 1
   const from = Math.min(Math.max(next, now - RQT_BACKFILL_LIMIT), now)
   const claimed = { ...buckets }
-  for (let second = from; second <= now; second++) {
+  for (let second = from; second <= last; second++) {
     claimed[second] ??= EMPTY_BUCKET
   }
   return claimed

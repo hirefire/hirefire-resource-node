@@ -4,6 +4,7 @@ const Sampler = require("../sampler")
 const FailureLog = require("./failure_log")
 const Loop = require("./loop")
 const Sender = require("./sender")
+const Thread = require("./thread")
 const safeLog = require("../log")
 
 class Session {
@@ -27,6 +28,10 @@ class Session {
   }
 
   start() {
+    const thread = Thread.start(this._configuration, this._tracing, () =>
+      this._fallBack(),
+    )
+    if (thread) this._sender = thread
     this._dispatchLoop = Promise.resolve().then(() =>
       this._loop.cycle(async () => {
         this._ensureLeaseLoop()
@@ -100,6 +105,10 @@ class Session {
 
   flush() {
     return this._sender.flush()
+  }
+
+  _fallBack() {
+    this._sender = new Sender(this._configuration, this._tracing)
   }
 
   async _runLeaseLoop() {

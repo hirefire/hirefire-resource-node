@@ -154,6 +154,49 @@ describe("Host", () => {
       })
     }, 15_000)
 
+    test("a process keeps sending request queue time while its event loop is blocked", async () => {
+      const arrivals = []
+      const server = http.createServer((request, response) => {
+        let body = ""
+        request.on("data", (chunk) => (body += chunk))
+        request.on("end", () => {
+          if (request.url === "/metrics/ingest") {
+            arrivals.push({ at: Date.now(), body })
+          }
+          response.end()
+        })
+      })
+      await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
+
+      const [from, to] = await new Promise((resolve, reject) => {
+        execFile(
+          process.execPath,
+          [path.join(__dirname, "fixtures", "host", "blocked.js")],
+          {
+            env: {
+              PATH: process.env.PATH,
+              HIREFIRE_TOKEN: "host-token",
+              HIREFIRE_DATA_URL: `http://127.0.0.1:${server.address().port}`,
+              DYNO: "web.1",
+            },
+            timeout: 15_000,
+          },
+          (error, stdout) =>
+            error
+              ? reject(error)
+              : resolve(stdout.trim().split(" ").map(Number)),
+        )
+      })
+      server.closeAllConnections()
+      await new Promise((resolve) => server.close(resolve))
+
+      const during = arrivals.filter(({ at }) => at >= from && at < to)
+      expect(during.length).toBeGreaterThanOrEqual(3)
+      expect(
+        during.some(({ body }) => /"rqt":\{"\d+":\[2\d{3},1\]/.test(body)),
+      ).toBe(true)
+    }, 20_000)
+
     test("a process that never calls configure starts with its first request", async () => {
       expect(await runAgainstServer("request.js")).toEqual({
         outcome: 0,

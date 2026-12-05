@@ -5,6 +5,8 @@ const { rule } = require("./verdicts")
 const SESSION = "src/dispatcher/session.js"
 const SENDER = "src/dispatcher/sender.js"
 const LOOP = "src/dispatcher/loop.js"
+const THREAD = "src/dispatcher/thread.js"
+const CONTEXT = "src/dispatcher/thread/context.js"
 const LEASE = "src/lease.js"
 const PG_BOSS = "src/macro/pg_boss.js"
 
@@ -131,6 +133,34 @@ rule(
   },
   "equivalent",
   "the name only keeps the entry of the client apart from what other code keeps in the environment data of a thread, and every name does that",
+)
+rule(
+  {
+    file: THREAD,
+    mutator: "statement",
+    original: "this._sampleShippedAt = -Infinity",
+  },
+  "equivalent",
+  "the first sample is handed over at once either way, because the time since an unset time is not a number, and no such difference is below the interval",
+)
+rule(
+  { file: THREAD, mutator: "string", original: '"utf8"', on: /readFileSync/ },
+  "equivalent",
+  "JSON.parse reads a Buffer by its text, so the manifest parses with or without the encoding",
+)
+rule(
+  { file: CONTEXT, mutator: "statement", original: "this._state = {}" },
+  "equivalent",
+  "every read of the state follows the first tick, which sets it",
+)
+rule(
+  {
+    file: "src/buffer.js",
+    mutator: "statement",
+    original: "this.onSample = null",
+  },
+  "equivalent",
+  "a hook that was never set and a hook set to null both call nothing",
 )
 rule(
   {

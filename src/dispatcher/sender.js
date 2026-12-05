@@ -177,6 +177,7 @@ class Sender {
       {
         liveness: configuration.rqtEnabled ? configuration.httpName : null,
         since: this._lastRqtSecond,
+        until: configuration.rqtUntil,
         trace: this._tracing() ? trace : null,
       },
       (name, strategy) =>

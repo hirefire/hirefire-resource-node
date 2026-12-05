@@ -1,0 +1,967 @@
+const fs = require("fs")
+const os = require("os")
+const path = require("path")
+const worker_threads = require("worker_threads")
+const { MessageChannel } = worker_threads
+const { local, capture } = require("../support")
+const HireFire = require("../../src")
+const Thread = require("../../src/dispatcher/thread")
+const Sender = require("../../src/dispatcher/sender")
+const Context = require("../../src/dispatcher/thread/context")
+const { serve } = require("../../src/dispatcher/thread/worker")
+const VERSION = require("../../src/version")
+
+const SRC = path.join(__dirname, "..", "..", "src")
+const WORKER = path.join(SRC, "dispatcher", "thread", "worker.js")
+
+const RQT = "rqt"
+
+function block(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+}
+
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+async function until(predicate, ms = 5000) {
+  const deadline = Date.now() + ms
+  while (!predicate()) {
+    if (Date.now() > deadline) throw new Error("condition not met in time")
+    await wait(20)
+  }
+}
+
+async function ingest(status = 200) {
+  const requests = []
+  const server = await local((request, response) => {
+    let body = ""
+    request.setEncoding("utf8")
+    request.on("data", (chunk) => (body += chunk))
+    request.on("end", () => {
+      if (request.url === "/metrics/ingest") {
+        requests.push({ at: Date.now(), headers: request.headers, body })
+      }
+      response.writeHead(request.url === "/metrics/ingest" ? status : 200)
+      response.end()
+    })
+  })
+  process.env.HIREFIRE_DATA_URL = `http://127.0.0.1:${server.address().port}`
+  return requests
+}
+
+const SERVER = `
+  const http = require("http")
+  const { parentPort } = require("worker_threads")
+  const server = http.createServer((request, response) => {
+    let body = ""
+    request.setEncoding("utf8")
+    request.on("data", (chunk) => (body += chunk))
+    request.on("end", () => {
+      if (request.url === "/metrics/ingest") {
+        parentPort.postMessage({ at: Date.now(), headers: request.headers, body })
+      }
+      response.end()
+    })
+  })
+  server.listen(0, "127.0.0.1", () => parentPort.postMessage(server.address().port))
+`
+
+const servers = new Set()
+
+async function ingestBeside() {
+  const requests = []
+  const worker = new worker_threads.Worker(SERVER, { eval: true })
+  servers.add(worker)
+  const port = await new Promise((resolve) => worker.once("message", resolve))
+  worker.on("message", (request) => requests.push(request))
+  process.env.HIREFIRE_DATA_URL = `http://127.0.0.1:${port}`
+  return requests
+}
+
+function entries(request) {
+  return JSON.parse(request.body)
+}
+
+function metrics(request, name) {
+  return entries(request).find((entry) => entry.name === name)?.metrics
+}
+
+function rqtSeconds(request) {
+  return Object.keys(metrics(request, "web")?.[RQT] ?? {}).map(Number)
+}
+
+function second() {
+  return Math.floor(Date.now() / 1000)
+}
+
+// Stands in for a Worker. It keeps what the main side posts, answers a stop
+// when asked to, and lets a test send the events of a thread.
+function fakeWorker({ answers = false, refuses = () => false } = {}) {
+  const handlers = {}
+  const worker = {
+    posted: [],
+    refs: 0,
+    unrefs: 0,
+    terminated: 0,
+    on(event, handler) {
+      handlers[event] = handler
+    },
+    ref() {
+      worker.refs += 1
+    },
+    unref() {
+      worker.unrefs += 1
+    },
+    postMessage(message) {
+      if (refuses(message)) throw new Error("cannot be cloned")
+      worker.posted.push(message)
+      if (answers && message.type === "stop") {
+        Promise.resolve().then(() => handlers.message({ type: "stopped" }))
+      }
+    },
+    terminate() {
+      worker.terminated += 1
+      return Promise.resolve()
+    },
+    emit(event, value) {
+      handlers[event]?.(value)
+    },
+  }
+  return worker
+}
+
+function threadOn(worker, failed = () => {}, tracing = () => false) {
+  return new Thread(HireFire.configuration, tracing, failed, worker)
+}
+
+describe("Thread", () => {
+  beforeEach(() => {
+    process.env.HIREFIRE_TOKEN = "thread-token"
+    Thread.ENABLED = true
+  })
+
+  afterEach(async () => {
+    Thread.ENABLED = false
+    for (const worker of servers) await worker.terminate()
+    servers.clear()
+  })
+
+  function start() {
+    const dispatcher = HireFire.configuration.dispatcher
+    dispatcher.start()
+    return dispatcher
+  }
+
+  describe("in a thread", () => {
+    test("sends request queue time and CPU while the event loop is blocked", async () => {
+      process.env.DYNO = "web.1"
+      const requests = await ingestBeside()
+      start()
+      await until(() => requests.length > 0)
+
+      HireFire.configuration.buffer.sample("web", RQT, 2500)
+      const from = Date.now()
+      block(3000)
+      const to = Date.now()
+
+      await wait(300)
+      const during = requests.filter(
+        (request) => request.at >= from && request.at < to,
+      )
+      expect(during.length).toBeGreaterThanOrEqual(2)
+      expect(during.some((request) => metrics(request, "web")?.cpu)).toBe(true)
+      expect(during.some((request) => request.body.includes("2500"))).toBe(true)
+    }, 15_000)
+
+    test("claims the empty seconds of a block only after the event loop is free again", async () => {
+      process.env.DYNO = "web.1"
+      const requests = await ingestBeside()
+      start()
+      await until(() => requests.length > 0)
+
+      const from = Date.now()
+      block(3500)
+      const to = Date.now()
+      await wait(1500)
+
+      const during = requests.filter(
+        (request) => request.at >= from && request.at < to,
+      )
+      expect(during.length).toBeGreaterThanOrEqual(2)
+      for (const request of during) {
+        for (const second of rqtSeconds(request)) {
+          expect(second).toBeLessThanOrEqual(Math.floor(from / 1000))
+        }
+      }
+      const claimed = new Set(requests.flatMap(rqtSeconds))
+      for (
+        let second = Math.floor(from / 1000) + 1;
+        second < Math.floor(to / 1000);
+        second++
+      ) {
+        expect(claimed.has(second)).toBe(true)
+      }
+    }, 15_000)
+
+    test("logs a failed dispatch through the logger of the app", async () => {
+      process.env.DYNO = "web.1"
+      await ingest(500)
+      const lines = capture()
+      start()
+
+      await until(() =>
+        lines.some(([, message]) => message.includes("Dispatch error")),
+      )
+      expect(lines).toContainEqual([
+        "error",
+        "[HireFire] Dispatch error: RequestError: Ingest request failed with 500 status.",
+      ])
+    }, 15_000)
+
+    test("a stop with a flush sends what the buffer holds", async () => {
+      const requests = await ingest()
+      const dispatcher = start()
+      HireFire.configuration.buffer.sample("worker", "jqs", 4321)
+
+      expect(await dispatcher.stop()).toBe(true)
+      expect(requests.some((request) => request.body.includes("4321"))).toBe(
+        true,
+      )
+    }, 15_000)
+
+    test("a stop without a flush returns at once, and nothing is sent after it", async () => {
+      process.env.DYNO = "web.1"
+      const requests = await ingest()
+      const dispatcher = start()
+      await until(() => requests.length > 0)
+
+      const started = performance.now()
+      expect(await dispatcher.stop({ flush: false })).toBe(true)
+      expect(performance.now() - started).toBeLessThan(100)
+      await wait(100)
+      const sent = requests.length
+      await wait(1500)
+      expect(requests.length).toBe(sent)
+    }, 15_000)
+  })
+
+  describe("on the main side", () => {
+    let thread
+
+    beforeEach(() => {
+      process.env.DYNO = "web.1"
+    })
+
+    afterEach(async () => {
+      await thread?.close()
+      thread = null
+      jest.useRealTimers()
+    })
+
+    test("hands the buffer over at once and does not keep the process alive", () => {
+      const worker = fakeWorker()
+      thread = threadOn(worker)
+
+      expect(worker.unrefs).toBe(1)
+      expect(worker.posted).toEqual([expect.objectContaining({ type: "tick" })])
+    })
+
+    test("hands over a sample at once, and the next ones once 100 ms have passed", () => {
+      const now = jest.spyOn(performance, "now").mockReturnValue(1000)
+      const buffer = HireFire.configuration.buffer
+      const worker = fakeWorker()
+      thread = threadOn(worker)
+
+      buffer.sample("web", RQT, 10)
+      now.mockReturnValue(1099.9)
+      buffer.sample("web", RQT, 20)
+      expect(worker.posted).toHaveLength(2)
+      expect(worker.posted[1].data.web[RQT]).toEqual({
+        [second()]: { sum: 10, count: 1 },
+      })
+
+      now.mockReturnValue(1100)
+      buffer.sample("web", RQT, 30)
+      expect(worker.posted).toHaveLength(3)
+      expect(worker.posted[2].data.web[RQT]).toEqual({
+        [second()]: { sum: 50, count: 2 },
+      })
+    })
+
+    test("tells its thread whether the process measures request queue time", () => {
+      process.env.DYNO = "web.1"
+      const web = fakeWorker()
+      thread = threadOn(web)
+      expect(web.posted[0].state.liveness).toBe("web")
+
+      process.env.DYNO = "worker.1"
+      const worker = fakeWorker()
+      threadOn(worker)._release()
+      expect(worker.posted[0].state.liveness).toBeNull()
+    })
+
+    test("hands over a trace and then the buffer", () => {
+      const worker = fakeWorker()
+      thread = threadOn(worker)
+      const trace = { duration: 3 }
+
+      thread.trace(trace)
+
+      expect(worker.posted.slice(1)).toEqual([
+        { type: "trace", trace },
+        expect.objectContaining({ type: "tick" }),
+      ])
+    })
+
+    test("hands over what the buffer holds on a report and on a flush", () => {
+      jest.spyOn(performance, "now").mockReturnValue(1000)
+      const buffer = HireFire.configuration.buffer
+      const worker = fakeWorker()
+      thread = threadOn(worker)
+      buffer.sample("worker", "jqs", 1)
+
+      buffer.sample("worker", "jqs", 2)
+      thread.report()
+      buffer.sample("worker", "jqs", 3)
+      thread.flush()
+
+      expect(worker.posted.slice(2).map((message) => message.data)).toEqual([
+        { worker: { jqs: { [second()]: 2 } } },
+        { worker: { jqs: { [second()]: 3 } } },
+      ])
+    })
+
+    test("a stop that its thread answers hands over the last samples and ends at once", async () => {
+      jest.useFakeTimers()
+      const lines = capture()
+      const buffer = HireFire.configuration.buffer
+      const worker = fakeWorker({ answers: true })
+      thread = threadOn(worker)
+      buffer.sample("worker", "jqs", 1)
+      buffer.sample("worker", "jqs", 2)
+
+      await thread.finish(5)
+
+      expect(worker.posted.slice(-2)).toEqual([
+        expect.objectContaining({
+          type: "tick",
+          data: { worker: { jqs: { [second()]: 2 } } },
+        }),
+        { type: "stop", seconds: 5 },
+      ])
+      expect(worker.refs).toBe(1)
+      expect(worker.terminated).toBe(1)
+      jest.advanceTimersByTime(60_000)
+      expect(lines).toEqual([])
+      expect(worker.terminated).toBe(1)
+    })
+
+    test("a stop that its thread never answers ends after its seconds and six more, and says that the flush was skipped", async () => {
+      jest.useFakeTimers()
+      const lines = capture()
+      const worker = fakeWorker()
+      thread = threadOn(worker)
+      let stopped = false
+
+      thread.finish(5).then(() => (stopped = true))
+      await jest.advanceTimersByTimeAsync(10_999)
+      expect(stopped).toBe(false)
+      await jest.advanceTimersByTimeAsync(1)
+
+      expect(stopped).toBe(true)
+      expect(worker.terminated).toBe(1)
+      expect(lines).toEqual([
+        [
+          "warn",
+          "[HireFire] The dispatch loop did not stop within 5 seconds. The final flush is skipped.",
+        ],
+      ])
+    })
+
+    test("passes on the lines of its thread and the warning about a plain http data URL", () => {
+      const lines = capture()
+      const worker = fakeWorker()
+      thread = threadOn(worker)
+
+      worker.emit("message", {
+        type: "log",
+        level: "warn",
+        message: "[HireFire] A line of the thread.",
+      })
+      worker.emit("message", { type: "plain_http", host: "example.com" })
+
+      expect(lines).toEqual([
+        ["warn", "[HireFire] A line of the thread."],
+        [
+          "warn",
+          "[HireFire] HIREFIRE_DATA_URL uses http, so the HireFire token is sent to example.com in clear text. Use an https URL.",
+        ],
+      ])
+    })
+
+    test("a thread that is gone hands nothing over and leaves the samples to the event loop", async () => {
+      const buffer = HireFire.configuration.buffer
+      const worker = fakeWorker()
+      thread = threadOn(worker)
+      await thread.close()
+
+      buffer.sample("worker", "jqs", 7)
+      thread.tick()
+      thread.trace({ duration: 1 })
+      thread.report()
+      thread.flush()
+
+      expect(thread.finish(5)).toBeUndefined()
+      expect(worker.posted).toHaveLength(1)
+      expect(buffer.flush()).toEqual({ worker: { jqs: { [second()]: 7 } } })
+    })
+
+    test("a thread that ends leaves the hook of a newer thread on the buffer", async () => {
+      const buffer = HireFire.configuration.buffer
+      const old = threadOn(fakeWorker())
+      thread = threadOn(fakeWorker())
+      const hook = buffer.onSample
+
+      await old.close()
+
+      expect(buffer.onSample).toBe(hook)
+      await thread.close()
+      expect(buffer.onSample).toBeNull()
+    })
+  })
+
+  describe("falling back to the event loop", () => {
+    beforeEach(() => {
+      process.env.HIREFIRE_VERBOSE = "1"
+    })
+
+    test("when the file of its thread is not found", async () => {
+      jest.spyOn(Thread, "file").mockReturnValue(null)
+      const requests = await ingest()
+      const lines = capture()
+      start()
+      HireFire.configuration.buffer.sample("worker", "jqs", 77)
+
+      await until(() => requests.some((r) => r.body.includes("77")))
+      expect(lines).toContainEqual([
+        "info",
+        "[HireFire] Dispatching from the event loop: the file of its thread was not found.",
+      ])
+    }, 15_000)
+
+    test("when its thread does not start", async () => {
+      jest.spyOn(worker_threads, "Worker").mockImplementation(() => {
+        throw new Error("no threads")
+      })
+      const requests = await ingest()
+      const lines = capture()
+      start()
+      HireFire.configuration.buffer.sample("worker", "jqs", 78)
+
+      await until(() => requests.some((r) => r.body.includes("78")))
+      expect(lines).toContainEqual([
+        "info",
+        "[HireFire] Dispatching from the event loop: its thread did not start (Error: no threads).",
+      ])
+    }, 15_000)
+
+    test("when its thread fails", async () => {
+      jest
+        .spyOn(Thread, "file")
+        .mockReturnValue(
+          path.join(__dirname, "..", "fixtures", "thread", "throws.js"),
+        )
+      const requests = await ingest()
+      const lines = capture()
+      start()
+
+      await until(() =>
+        lines.some(([, message]) => message.includes("its thread failed")),
+      )
+      HireFire.configuration.buffer.sample("worker", "jqs", 79)
+      await until(() => requests.some((r) => r.body.includes("79")))
+      expect(lines).toContainEqual([
+        "info",
+        "[HireFire] Dispatching from a thread of its own.",
+      ])
+      expect(lines).toContainEqual([
+        "info",
+        "[HireFire] Dispatching from the event loop: its thread failed (Error: broken at load).",
+      ])
+    }, 15_000)
+
+    test("when a message cannot be posted, keeping what it carried", () => {
+      process.env.DYNO = "web.1"
+      const buffer = HireFire.configuration.buffer
+      let failed = 0
+      const worker = fakeWorker({ refuses: (message) => message.data?.worker })
+      const thread = threadOn(worker, () => failed++)
+
+      buffer.sample("worker", "jqs", 5)
+
+      expect(failed).toBe(1)
+      expect(worker.terminated).toBe(1)
+      expect(buffer.onSample).toBeNull()
+      expect(buffer.flush().worker.jqs).toEqual({ [second()]: 5 })
+      thread.tick()
+      expect(failed).toBe(1)
+    })
+
+    test("when a trace cannot be posted", () => {
+      process.env.DYNO = "web.1"
+      let failed = 0
+      const worker = fakeWorker({
+        refuses: (message) => message.type === "trace",
+      })
+      const thread = threadOn(worker, () => failed++)
+
+      thread.trace({ duration: 1 })
+
+      expect(failed).toBe(1)
+    })
+
+    test("when its thread exits, with the exit code", () => {
+      process.env.DYNO = "web.1"
+      const lines = capture()
+      let failed = 0
+      const worker = fakeWorker()
+      threadOn(worker, () => failed++)
+
+      worker.emit("exit", 3)
+
+      expect(failed).toBe(1)
+      expect(worker.terminated).toBe(1)
+      expect(lines).toEqual([
+        [
+          "info",
+          "[HireFire] Dispatching from the event loop: its thread failed (it exited with code 3).",
+        ],
+      ])
+    })
+
+    test("once when its thread fails and then exits", () => {
+      process.env.DYNO = "web.1"
+      const lines = capture()
+      let failed = 0
+      const worker = fakeWorker()
+      threadOn(worker, () => failed++)
+
+      worker.emit("error", new Error("broken"))
+      worker.emit("exit", 1)
+
+      expect(failed).toBe(1)
+      expect(worker.terminated).toBe(1)
+      expect(lines).toEqual([
+        [
+          "info",
+          "[HireFire] Dispatching from the event loop: its thread failed (Error: broken).",
+        ],
+      ])
+    })
+
+    test("when what it hands over cannot be read", () => {
+      process.env.DYNO = "web.1"
+      jest
+        .spyOn(HireFire.configuration, "activeCpuSources")
+        .mockImplementation(() => {
+          throw new Error("no CPU")
+        })
+      const lines = capture()
+      let failed = 0
+      const worker = fakeWorker()
+      threadOn(worker, () => failed++)
+
+      expect(failed).toBe(1)
+      expect(worker.posted).toEqual([])
+      expect(lines).toEqual([
+        [
+          "info",
+          "[HireFire] Dispatching from the event loop: its thread failed (Error: no CPU).",
+        ],
+      ])
+    })
+
+    test("without a word unless verbose logging is on", () => {
+      delete process.env.HIREFIRE_VERBOSE
+      jest.spyOn(Thread, "file").mockReturnValue(null)
+      const lines = capture()
+
+      expect(
+        Thread.start(
+          HireFire.configuration,
+          () => false,
+          () => {},
+        ),
+      ).toBeNull()
+      expect(lines).toEqual([])
+    })
+  })
+
+  describe("starting", () => {
+    let nodeOptions
+
+    beforeEach(() => {
+      nodeOptions = process.env.NODE_OPTIONS
+    })
+
+    afterEach(() => {
+      if (nodeOptions === undefined) delete process.env.NODE_OPTIONS
+      else process.env.NODE_OPTIONS = nodeOptions
+    })
+
+    function startWith(Worker) {
+      jest.spyOn(worker_threads, "Worker").mockImplementation(Worker)
+      return Thread.start(
+        HireFire.configuration,
+        () => false,
+        () => {},
+      )
+    }
+
+    test("runs its file under a name of its own, without the preloads of the app, and quietly", async () => {
+      process.env.DYNO = "web.1"
+      process.env.NODE_OPTIONS = "--require ./preload.js"
+      const lines = capture()
+      const started = []
+
+      const thread = startWith((file, options) => {
+        started.push({ file, options })
+        return fakeWorker()
+      })
+
+      expect(started).toEqual([
+        {
+          file: WORKER,
+          options: expect.objectContaining({
+            execArgv: [],
+            name: "hirefire-resource",
+            workerData: { version: VERSION },
+          }),
+        },
+      ])
+      expect(started[0].options.env.NODE_OPTIONS).toBeUndefined()
+      expect(started[0].options.env.DYNO).toBe("web.1")
+      expect(lines).toEqual([])
+      await thread.close()
+    })
+
+    test("gives no thread when it is turned off, when its file is missing, or when it does not start", () => {
+      Thread.ENABLED = false
+      expect(startWith(() => fakeWorker())).toBeNull()
+
+      Thread.ENABLED = true
+      jest.spyOn(Thread, "file").mockReturnValueOnce(null)
+      expect(startWith(() => fakeWorker())).toBeNull()
+
+      expect(
+        startWith(() => {
+          throw new Error("no threads")
+        }),
+      ).toBeNull()
+    })
+  })
+
+  describe("the file of the thread", () => {
+    let root
+
+    // Jest resolves the name of the package under test to the package itself
+    // from any folder, so a lookup that finds nothing needs a resolver of
+    // Node that is told to find nothing.
+    function fileWithoutAPackage() {
+      let file
+      jest.isolateModules(() => {
+        jest.doMock("module", () => ({
+          ...jest.requireActual("module"),
+          createRequire: () => ({
+            resolve() {
+              throw Object.assign(new Error("Cannot find module"), {
+                code: "MODULE_NOT_FOUND",
+              })
+            },
+          }),
+        }))
+        file = require("../../src/dispatcher/thread").file()
+      })
+      return file
+    }
+
+    test("is the one beside the client", () => {
+      expect(fileWithoutAPackage()).toBe(WORKER)
+    })
+
+    describe("when the one beside the client is gone", () => {
+      beforeEach(() => {
+        root = fs.mkdtempSync(path.join(os.tmpdir(), "hirefire-thread-"))
+        const existsSync = fs.existsSync
+        jest
+          .spyOn(fs, "existsSync")
+          .mockImplementation((file) =>
+            file.startsWith(path.join(__dirname, "..", "..", "src"))
+              ? false
+              : existsSync(file),
+          )
+        jest.spyOn(process, "cwd").mockReturnValue(root)
+      })
+
+      afterEach(() => {
+        fs.rmSync(root, { recursive: true, force: true })
+      })
+
+      function install(version) {
+        const dir = path.join(root, "node_modules", "hirefire-resource")
+        fs.mkdirSync(path.join(dir, "src", "dispatcher", "thread"), {
+          recursive: true,
+        })
+        fs.writeFileSync(
+          path.join(dir, "package.json"),
+          JSON.stringify({
+            name: "hirefire-resource",
+            version,
+            exports: { "./package.json": "./package.json" },
+          }),
+        )
+        const file = path.join(dir, "src", "dispatcher", "thread", "worker.js")
+        fs.writeFileSync(file, "")
+        return fs.realpathSync(file)
+      }
+
+      test("is found in the package of the working directory", () => {
+        const file = install(VERSION)
+
+        expect(fs.realpathSync(Thread.file())).toBe(file)
+      })
+
+      test("is not taken from a package of another version", () => {
+        install("0.0.1")
+
+        expect(Thread.file()).toBeNull()
+      })
+
+      test("is not found without the package", () => {
+        expect(fileWithoutAPackage()).toBeNull()
+      })
+    })
+  })
+
+  describe("the entry of the thread", () => {
+    let port
+
+    afterEach(() => {
+      port?.close()
+    })
+
+    function open() {
+      const channel = new MessageChannel()
+      serve(channel.port2)
+      port = channel.port1
+      const received = []
+      port.on("message", (message) => received.push(message))
+      return received
+    }
+
+    function state(fields = {}) {
+      return {
+        second: Math.floor(Date.now() / 1000),
+        token: "entry-token",
+        liveness: null,
+        cpu: [],
+        tracing: false,
+        dataUrl: process.env.HIREFIRE_DATA_URL,
+        verbose: undefined,
+        ...fields,
+      }
+    }
+
+    test("sends what a tick carries and answers a stop at once", async () => {
+      const requests = await ingest()
+      const received = open()
+      const second = Math.floor(Date.now() / 1000)
+      port.postMessage({
+        type: "tick",
+        data: { worker: { jqs: { [second]: 42 } } },
+        state: state(),
+      })
+
+      await until(() => requests.length > 0)
+      expect(entries(requests[0])).toEqual([
+        { name: "worker", metrics: { jqs: { [second]: 42 } } },
+      ])
+      expect(requests[0].headers["hirefire-token"]).toBe("entry-token")
+
+      port.postMessage({ type: "stop", seconds: 5 })
+      await until(
+        () => received.some((message) => message.type === "stopped"),
+        1000,
+      )
+      expect(received).toEqual([{ type: "stopped" }])
+    }, 15_000)
+
+    test("claims the empty seconds of the web process up to the second of the tick", async () => {
+      const requests = await ingest()
+      open()
+      const second = Math.floor(Date.now() / 1000) - 1
+      port.postMessage({
+        type: "tick",
+        data: {},
+        state: state({ second, liveness: "web" }),
+      })
+
+      await until(() => requests.length > 0)
+      expect(rqtSeconds(requests[0])).toEqual([second])
+    }, 15_000)
+
+    test("attaches the trace only while the lease allows it", async () => {
+      const requests = await ingest()
+      open()
+      const second = Math.floor(Date.now() / 1000)
+      const trace = { duration: 3 }
+      port.postMessage({ type: "trace", trace })
+      port.postMessage({
+        type: "tick",
+        data: { worker: { jqs: { [second]: 1 } } },
+        state: state({ tracing: true }),
+      })
+
+      await until(() => requests.length > 0)
+      expect(requests[0].body).toContain('"duration":3')
+    }, 15_000)
+
+    test("asks the app to warn about a plain http data URL, and passes on the failure", async () => {
+      const received = open()
+      port.postMessage({
+        type: "tick",
+        data: { worker: { jqs: { [Math.floor(Date.now() / 1000)]: 1 } } },
+        state: state({ dataUrl: "http://example.com" }),
+      })
+
+      await until(() => received.some((message) => message.type === "log"))
+      expect(received).toContainEqual({
+        type: "plain_http",
+        host: "example.com",
+      })
+      expect(received.find((message) => message.type === "log")).toEqual(
+        expect.objectContaining({ level: "error" }),
+      )
+    }, 15_000)
+
+    test("skips the final flush of a stop that its loop does not finish in time, says so, and answers", async () => {
+      let arrived = 0
+      const server = await local(() => arrived++)
+      process.env.HIREFIRE_DATA_URL = `http://127.0.0.1:${
+        server.address().port
+      }`
+      const received = open()
+      port.postMessage({
+        type: "tick",
+        data: { worker: { jqs: { [second()]: 1 } } },
+        state: state(),
+      })
+      await until(() => arrived === 1)
+
+      port.postMessage({ type: "stop", seconds: 0.2 })
+
+      await until(
+        () => received.some((message) => message.type === "stopped"),
+        2000,
+      )
+      expect(received).toContainEqual({
+        type: "log",
+        level: "warn",
+        message:
+          "[HireFire] The dispatch loop did not stop within 0.2 seconds. The final flush is skipped.",
+      })
+      expect(arrived).toBe(1)
+    }, 15_000)
+
+    test("does not serve a thread that another version of the client started", async () => {
+      const worker = new worker_threads.Worker(WORKER, {
+        workerData: { version: "0.0.1" },
+      })
+      servers.add(worker)
+      worker.postMessage({ type: "stop", seconds: 1 })
+      const answers = []
+      worker.on("message", (message) => answers.push(message))
+
+      const code = await new Promise((resolve) => worker.once("exit", resolve))
+
+      expect(code).toBe(0)
+      expect(answers).toEqual([])
+    }, 15_000)
+
+    test("sends the same request as the event loop for the same samples", async () => {
+      const requests = await ingest()
+      const second = Math.floor(Date.now() / 1000)
+      const data = { worker: { jqs: { [second]: 42 } } }
+
+      HireFire.configuration.buffer.absorb(data)
+      const sender = new Sender(HireFire.configuration, () => false)
+      await sender.report()
+      await sender.close()
+      await until(() => requests.length === 1)
+
+      open()
+      port.postMessage({
+        type: "tick",
+        data,
+        state: state({ token: "thread-token" }),
+      })
+      await until(() => requests.length === 2)
+
+      const [loop, thread] = requests
+      expect(thread.body).toBe(loop.body)
+      expect(thread.headers).toEqual(loop.headers)
+    }, 15_000)
+  })
+  describe("the stand-in configuration of the thread", () => {
+    function context() {
+      const posted = []
+      return [
+        new Context({ postMessage: (message) => posted.push(message) }),
+        posted,
+      ]
+    }
+
+    test("posts each line at its level", () => {
+      const [stand, posted] = context()
+
+      for (const level of ["debug", "info", "warn", "error"]) {
+        stand.logger[level](`a ${level} line`)
+      }
+
+      expect(posted).toEqual(
+        ["debug", "info", "warn", "error"].map((level) => ({
+          type: "log",
+          level,
+          message: `a ${level} line`,
+        })),
+      )
+    })
+
+    test("reads CPU only for the process that the main side names, with one source", () => {
+      const [stand] = context()
+      stand.absorb({ data: {}, state: { cpu: [] } })
+      expect(stand.activeCpuSources()).toEqual([])
+
+      stand.absorb({ data: {}, state: { cpu: ["web"] } })
+      const [source] = stand.activeCpuSources()
+      expect(source.name).toBe("web")
+      expect(stand.activeCpuSources()).toEqual([source])
+    })
+
+    test("takes the data URL and verbose logging of the app, and drops them when the app has none", () => {
+      const [stand] = context()
+
+      stand.absorb({
+        data: {},
+        state: { dataUrl: "http://127.0.0.1:1", verbose: "1" },
+      })
+      expect(process.env.HIREFIRE_DATA_URL).toBe("http://127.0.0.1:1")
+      expect(process.env.HIREFIRE_VERBOSE).toBe("1")
+
+      stand.absorb({ data: {}, state: { dataUrl: null } })
+      expect(process.env.HIREFIRE_DATA_URL).toBeUndefined()
+      expect(process.env.HIREFIRE_VERBOSE).toBeUndefined()
+    })
+  })
+})

@@ -2,10 +2,15 @@ const { freezeTime } = require("../support")
 const Payload = require("../../src/dispatcher/payload")
 
 describe("Payload", () => {
-  function build(data, { liveness = null, since = null, trace = null } = {}) {
+  function build(
+    data,
+    { liveness = null, since = null, until = null, trace = null } = {},
+  ) {
     const omitted = []
-    const result = Payload.build(data, { liveness, since, trace }, (...pair) =>
-      omitted.push(pair),
+    const result = Payload.build(
+      data,
+      { liveness, since, until, trace },
+      (...pair) => omitted.push(pair),
     )
     return { ...result, omitted }
   }
@@ -84,6 +89,48 @@ describe("Payload", () => {
     const { entries, watermark } = build({}, { liveness: "web", since: 1500 })
 
     expect(Object.keys(entries[0].metrics.rqt)).toEqual(["1000"])
+    expect(watermark).toBe(1000)
+  })
+
+  test("liveness claims no second after the last second the app was heard", () => {
+    freezeTime(1010)
+
+    const { entries, watermark } = build(
+      { web: { rqt: { 1003: rqt(5, 1) } } },
+      { liveness: "web", since: 1000, until: 1005 },
+    )
+
+    expect(entries[0].metrics.rqt).toEqual({
+      1001: [],
+      1002: [],
+      1003: [5, 1],
+      1004: [],
+      1005: [],
+    })
+    expect(watermark).toBe(1005)
+  })
+
+  test("liveness claims nothing and gives no watermark when the app was not heard since the last second sent", () => {
+    freezeTime(1010)
+
+    expect(build({}, { liveness: "web", since: 1005, until: 1005 })).toEqual({
+      entries: [],
+      watermark: null,
+      omitted: [],
+    })
+  })
+
+  test("a last second the app was heard that is ahead of the clock claims up to the current second", () => {
+    freezeTime(1000)
+
+    const { entries, watermark } = build(
+      {},
+      { liveness: "web", since: 995, until: 1003 },
+    )
+
+    expect(Object.keys(entries[0].metrics.rqt).map(Number)).toEqual([
+      996, 997, 998, 999, 1000,
+    ])
     expect(watermark).toBe(1000)
   })
 

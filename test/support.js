@@ -4,6 +4,7 @@ const HireFire = require("../src")
 const nock = require("nock")
 const Plan = require("../src/plan")
 const Adapter = require("../src/plan/adapter")
+const Thread = require("../src/dispatcher/thread")
 
 nock.disableNetConnect()
 nock.enableNetConnect(/^127\.0\.0\.1(:|$)/)
@@ -102,6 +103,8 @@ async function closeOpenHandles() {
   nock.cleanAll()
   nock.abortPendingRequests()
 }
+
+Thread.ENABLED = false
 
 if (!skipGlobalReset) {
   beforeEach(async () => {
