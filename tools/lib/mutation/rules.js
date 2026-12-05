@@ -130,3 +130,13 @@ rule(
   "equivalent",
   "the name only keeps the entry of the client apart from what other code keeps in the environment data of a thread, and every name does that",
 )
+rule(
+  {
+    file: "src/macro/bullmq.js",
+    mutator: "string",
+    original: '"paused"',
+    on: /^const STATES = /,
+  },
+  "equivalent",
+  "a queue whose only key is its paused list holds no job that counts, since the paused list is not counted, so finding it adds nothing to the size",
+)
