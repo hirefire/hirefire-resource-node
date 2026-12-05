@@ -1,3 +1,4 @@
+const cluster = require("cluster")
 const fs = require("fs")
 const os = require("os")
 const path = require("path")
@@ -217,6 +218,28 @@ describe("Thread", () => {
         "error",
         "[HireFire] Dispatch error: RequestError: Ingest request failed with 500 status.",
       ])
+    }, 15_000)
+
+    test("a web process that has served no request sends from its thread only after its first second", async () => {
+      process.env.DYNO = "web.1"
+      const requests = await ingest()
+      const started = Date.now()
+      start()
+
+      await until(() => requests.length > 0)
+      expect(requests[0].at - started).toBeGreaterThanOrEqual(1000)
+    }, 15_000)
+
+    test("a web process that forks in its first second ends its thread before it sends", async () => {
+      process.env.DYNO = "web.1"
+      const requests = await ingest()
+      start()
+
+      await wait(300)
+      cluster.emit("fork", {})
+      await wait(1500)
+      expect(requests).toEqual([])
+      expect(HireFire.configuration.dispatcher.running()).toBe(false)
     }, 15_000)
 
     test("a stop with a flush sends what the buffer holds", async () => {
@@ -610,12 +633,13 @@ describe("Thread", () => {
       else process.env.NODE_OPTIONS = nodeOptions
     })
 
-    function startWith(Worker) {
+    function startWith(Worker, hold) {
       jest.spyOn(worker_threads, "Worker").mockImplementation(Worker)
       return Thread.start(
         HireFire.configuration,
         () => false,
         () => {},
+        hold,
       )
     }
 
@@ -636,13 +660,25 @@ describe("Thread", () => {
           options: expect.objectContaining({
             execArgv: [],
             name: "hirefire-resource",
-            workerData: { version: VERSION },
+            workerData: { version: VERSION, hold: 0 },
           }),
         },
       ])
       expect(started[0].options.env.NODE_OPTIONS).toBeUndefined()
       expect(started[0].options.env.DYNO).toBe("web.1")
       expect(lines).toEqual([])
+      await thread.close()
+    })
+
+    test("tells its thread how many seconds to hold its first pass", async () => {
+      const started = []
+
+      const thread = startWith((file, options) => {
+        started.push(options.workerData)
+        return fakeWorker()
+      }, 1)
+
+      expect(started).toEqual([{ version: VERSION, hold: 1 }])
       await thread.close()
     })
 
@@ -751,9 +787,9 @@ describe("Thread", () => {
       port?.close()
     })
 
-    function open() {
+    function open(options) {
       const channel = new MessageChannel()
-      serve(channel.port2)
+      serve(channel.port2, options)
       port = channel.port1
       const received = []
       port.on("message", (message) => received.push(message))
@@ -795,6 +831,20 @@ describe("Thread", () => {
         1000,
       )
       expect(received).toEqual([{ type: "stopped" }])
+    }, 15_000)
+
+    test("holds its first pass for the seconds that it is given", async () => {
+      const requests = await ingest()
+      open({ hold: 1 })
+      const started = Date.now()
+      port.postMessage({
+        type: "tick",
+        data: { worker: { jqs: { [Math.floor(started / 1000)]: 42 } } },
+        state: state(),
+      })
+
+      await until(() => requests.length > 0)
+      expect(requests[0].at - started).toBeGreaterThanOrEqual(1000)
     }, 15_000)
 
     test("claims the empty seconds of the web process up to the second of the tick", async () => {

@@ -10,7 +10,7 @@ class Thread {
   static SHIP_INTERVAL = 100
   static STOP_SLACK = 6
 
-  static start(configuration, tracing, failed) {
+  static start(configuration, tracing, failed, hold = 0) {
     if (!Thread.ENABLED) return null
 
     const file = Thread.file()
@@ -28,7 +28,7 @@ class Thread {
         execArgv: [],
         env,
         name: "hirefire-resource",
-        workerData: { version: VERSION },
+        workerData: { version: VERSION, hold },
       })
     } catch (error) {
       Thread._report(

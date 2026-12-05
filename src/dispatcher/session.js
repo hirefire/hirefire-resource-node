@@ -1,3 +1,4 @@
+const Identity = require("../identity")
 const Lease = require("../lease")
 const Plan = require("../plan")
 const Sampler = require("../sampler")
@@ -12,6 +13,7 @@ class Session {
   static DEFAULT_DISPATCH_FREQUENCY = Sender.DEFAULT_DISPATCH_FREQUENCY
   static MAX_DISPATCH_FREQUENCY = Sender.MAX_DISPATCH_FREQUENCY
   static SAMPLE_ROUND_LIMIT = 60
+  static PREFORK_WAIT = 1
 
   constructor(configuration) {
     this._configuration = configuration
@@ -28,16 +30,21 @@ class Session {
   }
 
   start() {
-    const thread = Thread.start(this._configuration, this._tracing, () =>
-      this._fallBack(),
+    const hold = this._preforkWebHandoff() ? Session.PREFORK_WAIT : 0
+    const thread = Thread.start(
+      this._configuration,
+      this._tracing,
+      () => this._fallBack(),
+      hold,
     )
     if (thread) this._sender = thread
-    this._dispatchLoop = Promise.resolve().then(() =>
-      this._loop.cycle(async () => {
+    this._dispatchLoop = Promise.resolve().then(async () => {
+      if (hold > 0) await this._loop.pause(hold)
+      await this._loop.cycle(async () => {
         this._ensureLeaseLoop()
         await this.report()
-      }),
-    )
+      })
+    })
     return this
   }
 
@@ -165,6 +172,10 @@ class Session {
         `${Session.SAMPLE_ROUND_LIMIT} seconds. The lease is released ` +
         "so that another process can sample.",
     )
+  }
+
+  _preforkWebHandoff() {
+    return !this._configuration._httpActive && Identity.platformHttpRole()
   }
 
   _enterRace() {

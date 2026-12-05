@@ -29,7 +29,7 @@ class Loop {
     }
   }
 
-  pause() {
+  pause(seconds = Loop.TICK) {
     if (!this._live) return
 
     return new Promise((resolve) => {
@@ -37,7 +37,7 @@ class Loop {
       sleeper.timer = setTimeout(() => {
         this._sleepers.delete(sleeper)
         resolve()
-      }, Loop.TICK * 1000).unref()
+      }, seconds * 1000).unref()
       this._sleepers.add(sleeper)
     })
   }

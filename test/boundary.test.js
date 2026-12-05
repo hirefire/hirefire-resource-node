@@ -2,6 +2,7 @@ const cluster = require("cluster")
 const https = require("https")
 const nock = require("nock")
 const HireFire = require("../src")
+const Session = require("../src/dispatcher/session")
 const Plan = require("../src/plan")
 const { planAdapter } = require("./support")
 
@@ -14,6 +15,7 @@ describe("the client at its boundary", () => {
   let answers
   let inFlight
   let held
+  let wait
 
   beforeEach(() => {
     jest.useFakeTimers({
@@ -21,6 +23,7 @@ describe("the client at its boundary", () => {
       doNotFake: ["nextTick", "setImmediate", "clearImmediate"],
     })
     process.env.HIREFIRE_TOKEN = "boundary-token"
+    wait = jest.replaceProperty(Session, "PREFORK_WAIT", 0)
     log = []
     requests = []
     inFlight = 0
@@ -88,6 +91,7 @@ describe("the client at its boundary", () => {
   }
 
   async function pass(seconds) {
+    await jest.advanceTimersByTimeAsync(0)
     await settle()
     for (let second = 0; second < seconds; second += 1) {
       await jest.advanceTimersByTimeAsync(1000)
@@ -395,6 +399,45 @@ describe("the client at its boundary", () => {
         expect(value).toBeGreaterThanOrEqual(0)
         expect(value).toBeLessThanOrEqual(100)
       }
+    })
+  })
+
+  describe("the wait before the first pass", () => {
+    const { processRequestQueueTime } = require("../src/middleware")
+
+    beforeEach(() => {
+      wait.restore()
+    })
+
+    test("a web process that has served no request sends nothing in its first second", async () => {
+      process.env.DYNO = "web.1"
+      configure((config) => config.dyno("worker", () => 7))
+      await jest.advanceTimersByTimeAsync(999)
+      await settle()
+
+      expect(requests).toEqual([])
+
+      await pass(2)
+
+      expect(at("ingest")).toEqual([1, 2])
+      expect(at("lease")).toEqual([1])
+    })
+
+    test("a web process that starts with its first request does not wait", async () => {
+      process.env.DYNO = "web.1"
+      HireFire.configuration.logger = { info() {}, warn() {}, error() {} }
+      processRequestQueueTime(() => `t=${START - 0.25}`)
+      await pass(1)
+
+      expect(at("ingest")).toEqual([0, 1])
+    })
+
+    test("a process that is not a web process does not wait", async () => {
+      process.env.DYNO = "worker.1"
+      configure((config) => config.dyno("worker", () => 7))
+      await pass(0)
+
+      expect(at("lease")).toEqual([0])
     })
   })
 
@@ -915,6 +958,25 @@ describe("the client at its boundary", () => {
       expect(requests).toHaveLength(sent)
       expect(dispatcher().running()).toBe(false)
       expect(HireFire.configuration.buffer.flush()).toEqual({})
+      expect(logged("I")).toEqual([
+        "I [HireFire] Starting dispatcher.",
+        "I [HireFire] Dispatcher stopped.",
+      ])
+    })
+
+    test("that forks before its first pass has sent nothing", async () => {
+      wait.restore()
+      configure()
+      await settle()
+      await jest.advanceTimersByTimeAsync(200)
+      await settle()
+
+      cluster.workers.test = {}
+      cluster.emit("fork", {})
+      await pass(3)
+
+      expect(requests).toEqual([])
+      expect(dispatcher().running()).toBe(false)
       expect(logged("I")).toEqual([
         "I [HireFire] Starting dispatcher.",
         "I [HireFire] Dispatcher stopped.",

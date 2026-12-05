@@ -202,6 +202,8 @@ async function main() {
   })
   const Thread = require(path.join(library, "src", "dispatcher", "thread"))
   Thread.ENABLED = mode === "thread"
+  const Session = require(path.join(library, "src", "dispatcher", "session"))
+  Session.PREFORK_WAIT = 0
   if (mode === "loop") Date.now = () => EPOCH * 1000
   const HireFire = require(path.join(library, "src"))
   if (scenario.prepare) scenario.prepare(HireFire)
