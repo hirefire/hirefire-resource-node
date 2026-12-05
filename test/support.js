@@ -85,6 +85,7 @@ async function resetState() {
   delete process.env.HIREFIRE_TOKEN
   delete process.env.HIREFIRE_DATA_URL
   delete process.env.HIREFIRE_VERBOSE
+  delete process.env.HIREFIRE_DISPATCH_THREAD
   IDENTITY_ENV.forEach((key) => delete process.env[key])
   await HireFire.reset()
   HireFire.boot()

@@ -4,6 +4,8 @@ declare class Configuration {
   logger: Logger | null
   set token(value: string | null | undefined)
   get token(): string | null
+  set dispatchThread(value: boolean | null | undefined)
+  get dispatchThread(): boolean
   dyno(name: string): void
   dyno(
     name: string,

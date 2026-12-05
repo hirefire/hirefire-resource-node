@@ -156,7 +156,7 @@ describe("Host", () => {
       })
     }, 15_000)
 
-    test("a process keeps sending request queue time while its event loop is blocked", async () => {
+    async function runBlocked(env = {}) {
       const arrivals = []
       const server = http.createServer((request, response) => {
         let body = ""
@@ -180,6 +180,7 @@ describe("Host", () => {
               HIREFIRE_TOKEN: "host-token",
               HIREFIRE_DATA_URL: `http://127.0.0.1:${server.address().port}`,
               DYNO: "web.1",
+              ...env,
             },
             timeout: 15_000,
           },
@@ -192,10 +193,29 @@ describe("Host", () => {
       server.closeAllConnections()
       await new Promise((resolve) => server.close(resolve))
 
-      const during = arrivals.filter(({ at }) => at >= from && at < to)
+      return {
+        during: arrivals.filter(({ at }) => at >= from && at < to),
+        after: arrivals.filter(({ at }) => at >= to),
+      }
+    }
+
+    test("a process keeps sending request queue time while its event loop is blocked", async () => {
+      const { during } = await runBlocked()
+
       expect(during.length).toBeGreaterThanOrEqual(3)
       expect(
         during.some(({ body }) => /"rqt":\{"\d+":\[2\d{3},1\]/.test(body)),
+      ).toBe(true)
+    }, 20_000)
+
+    test("a process with HIREFIRE_DISPATCH_THREAD=false sends from its event loop, so nothing while it is blocked", async () => {
+      const { during, after } = await runBlocked({
+        HIREFIRE_DISPATCH_THREAD: "false",
+      })
+
+      expect(during).toEqual([])
+      expect(
+        after.some(({ body }) => /"rqt":\{"\d+":\[2\d{3},1\]/.test(body)),
       ).toBe(true)
     }, 20_000)
 

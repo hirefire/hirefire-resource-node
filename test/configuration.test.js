@@ -324,6 +324,59 @@ describe("Configuration", () => {
     ).toBe(1)
   })
 
+  describe("dispatchThread", () => {
+    test("is on when neither the code nor the variable sets it", () => {
+      expect(config.dispatchThread).toBe(true)
+    })
+
+    test("is off when the variable reads 0, false, or no, and on for any other value", () => {
+      for (const value of ["false", "0", "no", " FALSE "]) {
+        process.env.HIREFIRE_DISPATCH_THREAD = value
+        expect(config.dispatchThread).toBe(false)
+      }
+      for (const value of ["true", "1", "yes", "", " "]) {
+        process.env.HIREFIRE_DISPATCH_THREAD = value
+        expect(config.dispatchThread).toBe(true)
+      }
+    })
+
+    test("set in code wins over the variable either way", () => {
+      process.env.HIREFIRE_DISPATCH_THREAD = "true"
+      config.dispatchThread = false
+      expect(config.dispatchThread).toBe(false)
+
+      process.env.HIREFIRE_DISPATCH_THREAD = "false"
+      config.dispatchThread = true
+      expect(config.dispatchThread).toBe(true)
+    })
+
+    test("set to null or undefined in code goes back to the variable", () => {
+      process.env.HIREFIRE_DISPATCH_THREAD = "false"
+      config.dispatchThread = true
+      config.dispatchThread = null
+      expect(config.dispatchThread).toBe(false)
+
+      config.dispatchThread = true
+      config.dispatchThread = undefined
+      expect(config.dispatchThread).toBe(false)
+    })
+
+    test("refuses a value that is not true, false, or null, and keeps the one before", () => {
+      config.dispatchThread = false
+      for (const value of ["false", 0, 1, {}]) {
+        expect(() => {
+          config.dispatchThread = value
+        }).toThrow(TypeError)
+      }
+      expect(() => {
+        config.dispatchThread = "false"
+      }).toThrow(
+        'Invalid value "false" for config.dispatchThread. Pass true, false, or null.',
+      )
+      expect(config.dispatchThread).toBe(false)
+    })
+  })
+
   test("token defaults to env", () => {
     process.env.HIREFIRE_TOKEN = "from-env"
     expect(config.token).toBe("from-env")

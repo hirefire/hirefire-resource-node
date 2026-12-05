@@ -43,6 +43,26 @@ A process that reports starts one worker thread of the client, which sends the m
 
 When the thread cannot start, or its file is not on disk, as in a bundle that leaves out the files of the package, the client sends from the event loop of the app and reports nothing while that loop is blocked.
 
+**Turning the thread off:**
+
+The thread is on by default. An app that is short on memory can send from its event loop instead, which saves the memory of the thread in each process. Request queue time and CPU then stop reaching HireFire while a request blocks the event loop. Turn the thread off with an environment variable:
+
+```sh
+HIREFIRE_DISPATCH_THREAD=false
+```
+
+On Heroku, set it with `heroku config:set HIREFIRE_DISPATCH_THREAD=false`. The values `false`, `0`, and `no` turn the thread off, and any other value leaves it on.
+
+Or turn it off in code:
+
+```js
+HireFire.configure((config) => {
+  config.dispatchThread = false
+})
+```
+
+A value set in code wins over the variable, and `config.dispatchThread = null` hands the choice back to the variable. The setting is read when metric collection starts, so a process that is running takes a change at its next start.
+
 **Connections on Heroku:**
 
 On a Heroku dyno, BullMQ and Bull samples over `rediss://` and pg-boss samples connect without certificate verification, because Heroku Key-Value Store and Heroku Postgres use certificates that no trust store knows. This holds for every Redis and every database that a sample reaches from a dyno. An explicit setting always wins:

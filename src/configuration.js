@@ -3,7 +3,7 @@ const JobQueue = require("./source/jobQueue")
 const JobQueues = require("./source/jobQueues")
 const CPU = require("./source/cpu")
 const MetricsBuffer = require("./buffer")
-const { presence } = require("./utility")
+const { presence, turnedOff } = require("./utility")
 const Dispatcher = require("./dispatcher")
 const Identity = require("./identity")
 const Once = require("./once")
@@ -13,6 +13,7 @@ const { MAX_NAME_BYTES } = Identity
 
 class Configuration {
   #token = null
+  #dispatchThread = null
 
   constructor() {
     this.jobQueues = new JobQueues()
@@ -31,6 +32,23 @@ class Configuration {
 
   set token(value) {
     this.#token = value
+  }
+
+  get dispatchThread() {
+    return (
+      this.#dispatchThread ?? !turnedOff(process.env.HIREFIRE_DISPATCH_THREAD)
+    )
+  }
+
+  set dispatchThread(value) {
+    if (value != null && typeof value !== "boolean") {
+      throw new TypeError(
+        `Invalid value ${inspect(
+          value,
+        )} for config.dispatchThread. Pass true, false, or null.`,
+      )
+    }
+    this.#dispatchThread = value ?? null
   }
 
   dyno(name, sampler) {

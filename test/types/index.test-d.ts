@@ -17,6 +17,11 @@ expectType<string | null>(configuration.token)
 expectType<number>(Configuration.MAX_NAME_BYTES)
 configuration.token = "token"
 configuration.token = null
+expectType<boolean>(configuration.dispatchThread)
+configuration.dispatchThread = false
+configuration.dispatchThread = null
+configuration.dispatchThread = undefined
+expectError((configuration.dispatchThread = "false"))
 
 expectType<typeof configuration>(
   HireFire.configure((config) => {

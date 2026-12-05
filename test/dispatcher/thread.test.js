@@ -473,6 +473,35 @@ describe("Thread", () => {
       ])
     }, 15_000)
 
+    test("when HIREFIRE_DISPATCH_THREAD turns its thread off, without starting one", async () => {
+      process.env.HIREFIRE_DISPATCH_THREAD = "false"
+      const Worker = jest.spyOn(worker_threads, "Worker")
+      const requests = await ingest()
+      const lines = capture()
+      start()
+      HireFire.configuration.buffer.sample("worker", "jqs", 78)
+
+      await until(() => requests.some((r) => r.body.includes("78")))
+      expect(Worker).not.toHaveBeenCalled()
+      expect(lines).toContainEqual([
+        "info",
+        "[HireFire] Dispatching from the event loop: its thread is turned off.",
+      ])
+    }, 15_000)
+
+    test("when config.dispatchThread turns its thread off, over a variable that leaves it on", async () => {
+      process.env.HIREFIRE_DISPATCH_THREAD = "true"
+      const Worker = jest.spyOn(worker_threads, "Worker")
+      const requests = await ingest()
+      HireFire.configure((config) => {
+        config.dispatchThread = false
+      })
+      HireFire.configuration.buffer.sample("worker", "jqs", 79)
+
+      await until(() => requests.some((r) => r.body.includes("79")))
+      expect(Worker).not.toHaveBeenCalled()
+    }, 15_000)
+
     test("when its thread does not start", async () => {
       jest.spyOn(worker_threads, "Worker").mockImplementation(() => {
         throw new Error("no threads")

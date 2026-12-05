@@ -34,6 +34,7 @@
           "public": [
             "activeCpuSources",
             "buffer",
+            "dispatchThread",
             "dispatcher",
             "dyno",
             "httpName",
@@ -326,7 +327,7 @@
           "kinds": ["class", "namespace"],
           "exported": false,
           "statics": ["MAX_NAME_BYTES"],
-          "members": ["dyno", "logger", "token"],
+          "members": ["dispatchThread", "dyno", "logger", "token"],
           "namespace": ["DuplicateDynoError", "Logger", "MissingSamplerError"]
         },
         "Logger": { "kinds": ["type"], "exported": false }

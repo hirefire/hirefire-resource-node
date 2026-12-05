@@ -12,6 +12,10 @@ class Thread {
 
   static start(configuration, tracing, failed, hold = 0) {
     if (!Thread.ENABLED) return null
+    if (!configuration.dispatchThread) {
+      Thread._report(configuration, "its thread is turned off")
+      return null
+    }
 
     const file = Thread.file()
     if (!file) {
