@@ -1,4 +1,4 @@
-const { presence } = require("./utility")
+const { presence, turnedOff } = require("./utility")
 
 const NAMED_ESCAPES = { "\n": "\\n", "\r": "\\r", "\t": "\\t" }
 
@@ -71,8 +71,8 @@ function quote(value) {
 }
 
 function verbose() {
-  const value = presence(process.env.HIREFIRE_VERBOSE)?.toLowerCase()
-  return value != null && !["0", "false", "no"].includes(value)
+  const value = process.env.HIREFIRE_VERBOSE
+  return presence(value) != null && !turnedOff(value)
 }
 
 function safeLog(logger, level, message) {

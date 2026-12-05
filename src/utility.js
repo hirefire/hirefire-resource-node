@@ -27,6 +27,11 @@ function presence(value) {
   return stripped.length > 0 ? stripped : null
 }
 
+function turnedOff(value) {
+  const word = presence(value)?.toLowerCase()
+  return word != null && ["0", "false", "no"].includes(word)
+}
+
 function normalizeQueues(queues, { allowEmpty }) {
   const names = new Set()
   for (const queue of queues) {
@@ -44,4 +49,4 @@ function normalizeQueues(queues, { allowEmpty }) {
   )
 }
 
-module.exports = { unpack, presence, normalizeQueues }
+module.exports = { unpack, presence, turnedOff, normalizeQueues }
