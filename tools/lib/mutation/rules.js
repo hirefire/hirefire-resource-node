@@ -172,3 +172,61 @@ rule(
   "equivalent",
   "a queue whose only key is its paused list holds no job that counts, since the paused list is not counted, so finding it adds nothing to the size",
 )
+rule(
+  {
+    files: /^src\/dispatcher\/(session|thread\/worker)\.js$/,
+    mutator: ["condition", "boundary"],
+    on: /^\s+if \(hold > 0\) await (this\._)?loop\.pause\(hold\)$/,
+  },
+  "equivalent",
+  "a pause of no seconds ends on the next turn of the event loop, so the first pass goes out as soon as without it",
+)
+rule(
+  {
+    file: "src/log.js",
+    mutator: ["number", "boundary"],
+    original: /^(0x100|0x10000|<)$/,
+    on: /^\s+code < 0x100 \? /,
+  },
+  "equivalent",
+  "the log escapes only control and separator characters, and the code points 0x100, 0x101, 0x10000, and 0x10001 are letters",
+)
+rule(
+  {
+    file: "src/log.js",
+    mutator: "return",
+    original: "null",
+    on: /error\?\.toString !== Error\.prototype\.toString/,
+  },
+  "equivalent",
+  "the one caller reads the result with ||, which takes undefined as it takes null",
+)
+rule(
+  {
+    file: "src/log.js",
+    mutator: ["number", "unary"],
+    original: /^-?1$/,
+    on: /const stop = start < 0 \? -1 : /,
+  },
+  "equivalent",
+  "without a scheme the start is -1, so a stop has to reach 2 to hide anything, and -1, -2, and 1 all stay below it",
+)
+rule(
+  {
+    file: "src/configuration.js",
+    mutator: "logical",
+    original: " ?? null",
+    on: /this\.#dispatchThread = value \?\? null/,
+  },
+  "equivalent",
+  "the getter reads the field with ??, which takes undefined as it takes null",
+)
+rule(
+  {
+    file: "src/client.js",
+    mutator: "statement",
+    original: 'this.name = "RequestError"',
+  },
+  "equivalent",
+  "the log names an error without a name of its own by its class, which is RequestError either way, and the package does not export the class",
+)
