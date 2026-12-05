@@ -57,7 +57,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- Request queue time ignores samples older than 60 seconds.
+- Request queue time counts a wait of more than 60 seconds as 60 seconds, so a request start far in the past, such as one in a forged header, cannot report an unbounded queue time. 1.x reported every wait as measured.
 - The Fastify plugin works without the `fastify-plugin` package. 1.x required it and did not declare it as a dependency.
 - BullMQ `jobQueueSize` includes prioritized jobs (1.x omitted them).
 - HTTP requests to HireFire time out within five seconds even when DNS never completes.

@@ -132,12 +132,14 @@ describe("middleware", () => {
       expect(HireFire.configuration.buffer.flush().web).toBeUndefined()
     })
 
-    test("does not sample an over the limit queue time", () => {
+    test("samples an over the limit queue time as the limit", () => {
       process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
       process.env.DYNO = "web.1"
       freezeTime(1700000000)
       processRequestQueueTime("1699999000000")
-      expect(HireFire.configuration.buffer.flush().web).toBeUndefined()
+      expect(HireFire.configuration.buffer.flush().web.rqt).toEqual({
+        1700000000: { sum: 60000, count: 1 },
+      })
     })
 
     test("does not sample without identity or explicit http name", () => {
@@ -283,10 +285,10 @@ describe("middleware", () => {
     })
 
     test.each(["100000000000", "100000000000000", "100000000000000000"])(
-      "reads %s as the smaller unit, which is too long ago to count",
+      "reads %s as the smaller unit, which is long past and counts as the limit",
       (header) => {
         freezeTime(1700000001)
-        expect(queueTime(header)).toBeNull()
+        expect(queueTime(header)).toBe(60000)
       },
     )
 
@@ -321,9 +323,9 @@ describe("middleware", () => {
       expect(queueTime("1700000005000000")).toBe(0)
     })
 
-    test("drops an over the limit nanosecond start", () => {
+    test("counts an over the limit nanosecond start as the limit", () => {
       freezeTime(1700000000)
-      expect(queueTime("1699999000000000000")).toBeNull()
+      expect(queueTime("1699999000000000000")).toBe(60000)
     })
 
     test("lower guard boundary accepts 1e9 and rejects below", () => {
@@ -332,10 +334,10 @@ describe("middleware", () => {
       expect(queueTime("999999999")).toBeNull()
     })
 
-    test("cap boundary keeps exactly the limit and drops one over", () => {
+    test("cap boundary keeps exactly the limit and counts one over as the limit", () => {
       freezeTime(1700000000)
       expect(queueTime("1699999940000")).toBe(60000)
-      expect(queueTime("1699999939999")).toBeNull()
+      expect(queueTime("1699999939999")).toBe(60000)
     })
 
     test("rounds exact half up", () => {

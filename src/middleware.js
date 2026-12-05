@@ -48,8 +48,8 @@ function calculateRequestQueueTime(requestStart) {
     milliseconds = value / 1_000_000
   }
 
-  const requestQueueTime = Math.max(Date.now() - Math.round(milliseconds), 0)
-  return requestQueueTime <= REQUEST_QUEUE_TIME_LIMIT ? requestQueueTime : null
+  const requestQueueTime = Date.now() - Math.round(milliseconds)
+  return Math.min(Math.max(requestQueueTime, 0), REQUEST_QUEUE_TIME_LIMIT)
 }
 
 module.exports = { processRequestQueueTime }
