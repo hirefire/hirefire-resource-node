@@ -91,6 +91,16 @@ class Sampler {
           "remove that local configuration. The UI adapter is used instead.",
       )
     }
+    const source = entry.source()
+    if (source) {
+      this._once.log(
+        "info",
+        "plan_source",
+        `${entry.adapter}\0${source}`,
+        () =>
+          `[HireFire] Plan samples for ${quote(entry.adapter)} read ${source}.`,
+      )
+    }
     if (entry.truncated) {
       this._once.log(
         "error",

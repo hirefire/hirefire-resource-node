@@ -51,6 +51,44 @@ describe("Plan", () => {
     }
   })
 
+  test("each planned adapter names the address its samples read, without credentials", () => {
+    const keys = [
+      "HIREFIRE_BULL_URL",
+      "HIREFIRE_BULLMQ_URL",
+      "HIREFIRE_PG_BOSS_URL",
+      "DATABASE_URL",
+      "REDIS_TLS_URL",
+      "REDIS_URL",
+      "REDISTOGO_URL",
+      "REDISCLOUD_URL",
+      "OPENREDIS_URL",
+    ]
+    const saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]))
+    for (const key of keys) delete process.env[key]
+    const source = (name) =>
+      Plan.ADAPTERS[name].source(Plan.ADAPTERS[name].connectionOptions())
+    try {
+      expect(source("bull")).toBe("redis://localhost:6379/0")
+      expect(source("pg_boss")).toBe("postgres://***@127.0.0.1:5432/postgres")
+
+      process.env.REDIS_URL = "redis://:secret@fallback.example:6379"
+      process.env.HIREFIRE_BULLMQ_URL =
+        "rediss://user:secret@redis.example:6380/1?password=secret"
+      process.env.DATABASE_URL = "postgres://u:p@db.example/app?sslmode=require"
+      expect(source("bull")).toBe("redis://***@fallback.example:6379")
+      expect(source("bullmq")).toBe("rediss://***@redis.example:6380/1")
+      expect(source("pg_boss")).toBe("postgres://***@db.example/app")
+      expect(Plan.ADAPTERS.bullmq.source({ connection: { host: "x" } })).toBe(
+        null,
+      )
+    } finally {
+      for (const key of keys) {
+        if (saved[key] === undefined) delete process.env[key]
+        else process.env[key] = saved[key]
+      }
+    }
+  })
+
   test("adapter returns the row of a known name and null for every other name", () => {
     expect(Plan.adapter("bullmq")).toBe(Plan.ADAPTERS.bullmq)
     expect(Plan.adapter("pg_boss")).toBe(Plan.ADAPTERS.pg_boss)

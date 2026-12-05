@@ -572,6 +572,56 @@ describe("Sampler", () => {
     ])
   })
 
+  test("a plan sample names what it read once per adapter and source", async () => {
+    const sources = [
+      "redis://***@one.example",
+      "redis://***@one.example",
+      "redis://***@two.example",
+      "redis://***@one.example",
+    ]
+    const options = []
+    Plan.ADAPTERS.fake = planAdapter(
+      { jobQueueSize: async () => 1 },
+      {
+        environment: { connection: "HIREFIRE_FAKE_URL" },
+        source: (given) => {
+          options.push(given)
+          return sources.shift()
+        },
+      },
+    )
+    process.env.HIREFIRE_FAKE_URL = "redis://fake"
+    const sampler = new Sampler(config())
+    try {
+      await sampler.round(
+        [
+          planned("worker", { options: { skip_working: true } }),
+          planned("mailer"),
+          planned("reports"),
+        ],
+        () => true,
+      )
+      await sampler.round([planned("worker")], () => true)
+    } finally {
+      delete process.env.HIREFIRE_FAKE_URL
+    }
+
+    expect(options[0]).toEqual({
+      skipWorking: true,
+      connection: "redis://fake",
+    })
+    expect(lines).toEqual([
+      [
+        "info",
+        '[HireFire] Plan samples for "fake" read redis://***@one.example.',
+      ],
+      [
+        "info",
+        '[HireFire] Plan samples for "fake" read redis://***@two.example.',
+      ],
+    ])
+  })
+
   test("a queue list over the limit is cut and logged once with the name of the entry", async () => {
     const jobQueueSize = jest.fn(async () => 1)
     Plan.ADAPTERS.fake = planAdapter({ jobQueueSize })

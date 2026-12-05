@@ -111,7 +111,9 @@ describe("BullMQ over TLS with a certificate that no trust store knows", () => {
         () => true,
       )
 
-      expect(lines).toEqual([])
+      expect(lines).toEqual([
+        ["info", `[HireFire] Plan samples for "bullmq" read ${url}.`],
+      ])
       const data = HireFire.configuration.buffer.flush()
       expect(Object.values(data.worker.jqs)).toEqual([3])
     },

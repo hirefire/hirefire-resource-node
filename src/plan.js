@@ -8,12 +8,16 @@ const Plan = {
       packages: ["bull", "ioredis"],
       strategies: [JQS],
       environment: { connection: "HIREFIRE_BULL_URL" },
+      source: (options) =>
+        require("./macro/helpers/sample_redis").source(options),
     }),
     bullmq: new Adapter({
       macro: () => require("./macro/bullmq"),
       packages: ["bullmq", "ioredis"],
       strategies: [JQS],
       environment: { connection: "HIREFIRE_BULLMQ_URL" },
+      source: (options) =>
+        require("./macro/helpers/sample_redis").source(options),
     }),
     pg_boss: new Adapter({
       macro: () => require("./macro/pg_boss"),
@@ -23,6 +27,8 @@ const Plan = {
         connection: "HIREFIRE_PG_BOSS_URL",
         schema: "HIREFIRE_PG_BOSS_SCHEMA",
       },
+      source: (options) =>
+        require("./macro/helpers/pg_boss_connection").source(options),
     }),
   },
 

@@ -24,6 +24,19 @@ describe("safeLog", () => {
     expect(() => safeLog(null, "error", "boom")).not.toThrow()
   })
 
+  test.each([
+    [
+      "rediss://user:secret@redis.example:6380/1",
+      "rediss://***@redis.example:6380/1",
+    ],
+    ["redis://:secret@host/0?password=other#x", "redis://***@host/0"],
+    ["redis://:pa?ss#wo@host/0", "redis://***@host/0"],
+    ["postgres://db.example/app?password=secret", "postgres://db.example/app"],
+    ["redis://host\n:6379", "redis://host\\n:6379"],
+  ])("address names %j as %j", (url, expected) => {
+    expect(safeLog.address(url)).toBe(expected)
+  })
+
   test("formatError strips URL userinfo", () => {
     const text = safeLog.formatError(
       new Error("redis://user:secret@127.0.0.1:6379/0 failed"),

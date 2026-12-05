@@ -3,8 +3,9 @@ const { JQS } = require("../strategy")
 const { presence } = require("../utility")
 
 class Adapter {
-  constructor({ macro, packages, strategies, environment = {} }) {
+  constructor({ macro, packages, strategies, environment = {}, source }) {
     this._macro = macro
+    this._source = source
     this._loaded = null
     this.packages = packages
     this.strategies = strategies
@@ -27,6 +28,10 @@ class Adapter {
   options(strategy, raw) {
     const skipWorking = strategy === JQS ? raw?.skip_working : undefined
     return typeof skipWorking === "boolean" ? { skipWorking } : {}
+  }
+
+  source(options) {
+    return this._source ? this._source(options) : null
   }
 
   connectionOptions() {

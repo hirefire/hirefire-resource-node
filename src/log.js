@@ -62,6 +62,10 @@ function hideCredentials(text) {
   })
 }
 
+function address(url) {
+  return oneLine(hideCredentials(String(url))).replace(/[?#].*$/, "")
+}
+
 function formatError(error) {
   return oneLine(hideCredentials(describe(error)))
 }
@@ -82,6 +86,7 @@ function safeLog(logger, level, message) {
 }
 
 module.exports = safeLog
+module.exports.address = address
 module.exports.formatError = formatError
 module.exports.quote = quote
 module.exports.reason = reason

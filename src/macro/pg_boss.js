@@ -1,8 +1,8 @@
 const { load } = require("../optional")
+const { resolve: resolveConnection } = require("./helpers/pg_boss_connection")
 const { unpack, presence, normalizeQueues } = require("../utility")
 
 const DEFAULT_SCHEMA = "pgboss"
-const DEFAULT_URL = "postgres://postgres:postgres@127.0.0.1:5432/postgres"
 const SCHEMA_RE = /^[A-Za-z_][A-Za-z0-9_]*$/
 const URL_SSL_RE = /[?&]ssl[a-z]*=/i
 const SAMPLE_POOL_OPTIONS = {
@@ -116,17 +116,6 @@ function resolveSchema(options) {
     presence(options.schema) ??
     presence(process.env.HIREFIRE_PG_BOSS_SCHEMA) ??
     DEFAULT_SCHEMA
-  )
-}
-
-function resolveConnection(options) {
-  if (options.connection != null && options.connection !== "") {
-    return options.connection
-  }
-  return (
-    presence(process.env.HIREFIRE_PG_BOSS_URL) ??
-    presence(process.env.DATABASE_URL) ??
-    DEFAULT_URL
   )
 }
 

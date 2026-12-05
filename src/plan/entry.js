@@ -75,6 +75,13 @@ class Entry {
     })
   }
 
+  source() {
+    return this._adapter.source({
+      ...this._options(),
+      ...this._adapter.connectionOptions(),
+    })
+  }
+
   callWorking() {
     return this._adapter.macro.jobQueueWorking(
       ...this.queues,

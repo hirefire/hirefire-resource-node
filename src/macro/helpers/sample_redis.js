@@ -1,5 +1,5 @@
 const { SampleIncompleteError } = require("../../errors")
-const { reason } = require("../../log")
+const { address, reason } = require("../../log")
 const { load } = require("../../optional")
 const sampleRound = require("../../sample_round")
 const { unpack, presence, normalizeQueues } = require("../../utility")
@@ -69,8 +69,8 @@ function activity(pipeline, key) {
   pipeline.eval(ACTIVITY, 1, `${key}active`, key)
 }
 
-function connect({ connection, connectionOptions }) {
-  const target =
+function resolve(connection) {
+  return (
     connection ||
     presence(process.env.REDIS_TLS_URL) ||
     presence(process.env.REDIS_URL) ||
@@ -78,6 +78,16 @@ function connect({ connection, connectionOptions }) {
     presence(process.env.REDISCLOUD_URL) ||
     presence(process.env.OPENREDIS_URL) ||
     "redis://localhost:6379/0"
+  )
+}
+
+function source({ connection } = {}) {
+  const target = resolve(connection)
+  return typeof target === "string" ? address(target) : null
+}
+
+function connect({ connection, connectionOptions }) {
+  const target = resolve(connection)
 
   if (typeof target.duplicate === "function") {
     return target.duplicate({ ...SAMPLE_REDIS_OPTIONS, ...connectionOptions })
@@ -146,4 +156,4 @@ function reply([error, value]) {
   return value
 }
 
-module.exports = { sample, activity }
+module.exports = { sample, activity, source }
