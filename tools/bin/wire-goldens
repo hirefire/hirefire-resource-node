@@ -16,6 +16,9 @@ const SCENARIOS = {
   lease_plan_trace: "pg-boss",
 }
 const SCHEMA = "tools_wire"
+const MODES = ["loop", "thread"]
+const ATTEMPTS = 5
+const SPANS_SECONDS = 3
 const check = process.argv.includes("--check")
 const directory = path.join(root, "tools", "baseline", "wire")
 fs.mkdirSync(directory, { recursive: true })
@@ -57,36 +60,44 @@ async function main() {
       env.HIREFIRE_PG_BOSS_URL = url
       env.HIREFIRE_PG_BOSS_SCHEMA = SCHEMA
     }
-    const fresh = path.join(scratch, `${name}.json`)
-    const run = spawnSync(
-      "node",
-      [
-        path.join(library, "tools", "lib", "wire_scenario.js"),
-        name,
-        library,
-        fresh,
-      ],
-      { cwd: library, env, encoding: "utf8" },
-    )
-    if (run.status !== 0 || !fs.existsSync(fresh)) {
-      failed.push(name)
-      console.log(
-        `FAIL ${name}: ${run.stderr.trim().split("\n").slice(-3).join(" ")}`,
-      )
-      continue
-    }
-    const text = await prettier.format(fs.readFileSync(fresh, "utf8"), {
-      parser: "json",
-    })
-    const golden = path.join(directory, `${name}.json`)
-    if (check) {
-      const same =
-        fs.existsSync(golden) && fs.readFileSync(golden, "utf8") === text
-      if (!same) failed.push(name)
-      console.log(`${same ? "same" : "DIFF"} ${name}`)
-    } else {
-      fs.writeFileSync(golden, text)
-      console.log(`wrote ${name}`)
+    for (const mode of MODES) {
+      const label = `${name} (${mode})`
+      const fresh = path.join(scratch, `${name}-${mode}.json`)
+      let run
+      for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+        run = spawnSync(
+          "node",
+          [
+            path.join(library, "tools", "lib", "wire_scenario.js"),
+            name,
+            library,
+            fresh,
+            mode,
+          ],
+          { cwd: library, env, encoding: "utf8" },
+        )
+        if (run.status !== SPANS_SECONDS) break
+      }
+      if (run.status !== 0 || !fs.existsSync(fresh)) {
+        failed.push(label)
+        console.log(
+          `FAIL ${label}: ${run.stderr.trim().split("\n").slice(-3).join(" ")}`,
+        )
+        continue
+      }
+      const text = await prettier.format(fs.readFileSync(fresh, "utf8"), {
+        parser: "json",
+      })
+      const golden = path.join(directory, `${name}.json`)
+      if (check || mode !== "loop") {
+        const same =
+          fs.existsSync(golden) && fs.readFileSync(golden, "utf8") === text
+        if (!same) failed.push(label)
+        console.log(`${same ? "same" : "DIFF"} ${label}`)
+      } else {
+        fs.writeFileSync(golden, text)
+        console.log(`wrote ${label}`)
+      }
     }
   }
   fs.rmSync(scratch, { recursive: true, force: true })

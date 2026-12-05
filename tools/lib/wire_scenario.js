@@ -16,7 +16,8 @@ const IDENTITY_ENV = [
   "HIREFIRE_VERBOSE",
 ]
 
-const [name, library, output] = process.argv.slice(2)
+const [name, library, output, mode = "loop"] = process.argv.slice(2)
+const SPANS_SECONDS = 3
 
 function placeholder(value) {
   return `<${typeof value}>`
@@ -134,9 +135,39 @@ function headerValue(headerName, value, normalized) {
   return value
 }
 
+function seconds(payload) {
+  const found = new Set()
+  for (const entry of payload) {
+    for (const series of Object.values(entry.metrics)) {
+      for (const second of Object.keys(series)) found.add(second)
+    }
+  }
+  return [...found]
+}
+
+function rewriteSecond(payload, from, to) {
+  for (const entry of payload) {
+    for (const [strategy, series] of Object.entries(entry.metrics)) {
+      entry.metrics[strategy] = Object.fromEntries(
+        Object.entries(series).map(([second, value]) => [
+          second === from ? to : second,
+          value,
+        ]),
+      )
+    }
+  }
+}
+
 function record(request, normalize) {
   let body = request.body
   let normalized = false
+  if (mode === "thread" && request.path === "/metrics/ingest") {
+    const payload = JSON.parse(body)
+    const found = seconds(payload)
+    if (found.length > 1) process.exit(SPANS_SECONDS)
+    if (found.length === 1) rewriteSecond(payload, found[0], String(EPOCH))
+    body = JSON.stringify(payload)
+  }
   if (normalize && request.path === "/metrics/ingest") {
     const payload = JSON.parse(body)
     normalize(payload)
@@ -169,7 +200,9 @@ async function main() {
     HIREFIRE_TOKEN: "golden-token",
     HIREFIRE_DATA_URL: server.url,
   })
-  Date.now = () => EPOCH * 1000
+  const Thread = require(path.join(library, "src", "dispatcher", "thread"))
+  Thread.ENABLED = mode === "thread"
+  if (mode === "loop") Date.now = () => EPOCH * 1000
   const HireFire = require(path.join(library, "src"))
   if (scenario.prepare) scenario.prepare(HireFire)
   HireFire.configure((config) => {
