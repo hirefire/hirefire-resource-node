@@ -18,7 +18,7 @@ This package integrates Node.js applications running on [Heroku] with [HireFire]
 
 **Supported worker libraries:**
 
-- BullMQ 4+ on Redis (size only, no job queue latency, needs the `ioredis` package). The PostgreSQL backend of BullMQ 6 is not supported
+- BullMQ 4+ on Redis (size only, no job queue latency, needs the `ioredis` package, which BullMQ 6 no longer installs: an app that gives BullMQ 6 another Redis client adds `ioredis` for HireFire). The PostgreSQL backend of BullMQ 6 is not supported
 - Bull 4+ (classic OptimalBits/bull, size only, no job queue latency, needs the `ioredis` package)
 - pg-boss 10 to 12 (job queue size and latency via read-only SQL, versions 11 and 12 require Node.js 22+, needs the `pg` package)
 

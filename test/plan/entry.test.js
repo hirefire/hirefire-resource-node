@@ -83,6 +83,20 @@ describe("Plan entry", () => {
     expect(entry().sampleable).toBe(false)
   })
 
+  test("an adapter whose library is loaded without a package it reads through names that package", () => {
+    Plan.ADAPTERS.fake = loaded(
+      {},
+      { packages: ["nock", "hirefire-no-such-package", "hirefire-nor-this"] },
+    )
+
+    expect(entry().problem).toBe("missing_package")
+    expect(entry().problemMessage).toBe(
+      'Plan adapter "fake" for "worker" reads its queues through "hirefire-no-such-package" and ' +
+        '"hirefire-nor-this", which this process cannot load. Add them to the app. Entry skipped.',
+    )
+    expect(entry().sampleable).toBe(false)
+  })
+
   test("a strategy the adapter does not take is a problem", () => {
     Plan.ADAPTERS.fake = loaded()
     Plan.ADAPTERS.sized = loaded({}, { strategies: ["jqs"] })

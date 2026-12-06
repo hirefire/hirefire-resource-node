@@ -21,6 +21,10 @@ class Adapter {
     return this._loaded
   }
 
+  missingPackages() {
+    return this.packages.filter((name) => !installed(name))
+  }
+
   supports(strategy) {
     return this.strategies.includes(strategy)
   }

@@ -14,6 +14,11 @@ const PROBLEMS = {
     `Unknown plan adapter ${adapter} for ${name}. Entry skipped.`,
   unloaded_adapter: ({ adapter, name }) =>
     `Plan adapter ${adapter} for ${name} is not loaded in this process. Entry skipped.`,
+  missing_package: ({ adapter, name, packages, count }) =>
+    `Plan adapter ${adapter} for ${name} reads its queues through ${packages}, ` +
+    `which this process cannot load. Add ${
+      count > 1 ? "them" : "it"
+    } to the app. Entry skipped.`,
   unsupported_strategy: ({ adapter, strategy, name }) =>
     `Plan adapter ${adapter} does not support strategy ${strategy} for ${name}. Entry skipped.`,
   queues_not_a_list: ({ name }) =>
@@ -30,6 +35,7 @@ class Entry {
     this.adapter = raw.adapter ?? ""
     this._adapter = Plan.adapter(this.adapter)
     this._validQueues = validQueues(raw.queues)
+    this._missing = []
     this.problem = this.local ? this._localProblem() : this._adapterProblem()
   }
 
@@ -46,6 +52,8 @@ class Entry {
       name: quote(this.name),
       strategy: quote(this.strategy),
       adapter: quote(this.adapter),
+      packages: this._missing.map(quote).join(" and "),
+      count: this._missing.length,
     })
   }
 
@@ -95,7 +103,13 @@ class Entry {
 
   _adapterProblem() {
     if (!this._adapter) return "unknown_adapter"
-    if (!this._adapter.libraryLoaded()) return "unloaded_adapter"
+    if (!this._adapter.libraryLoaded()) {
+      this._missing = this._adapter.missingPackages()
+      const [library] = this._adapter.packages
+      return this._missing.includes(library) || this._missing.length === 0
+        ? "unloaded_adapter"
+        : "missing_package"
+    }
     if (!this._adapter.supports(this.strategy)) return "unsupported_strategy"
 
     const listed = this._raw.queues
