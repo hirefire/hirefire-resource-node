@@ -10,7 +10,7 @@ Run every script from the repository root with the first Node.js of `.tool-versi
 | `bin/sandbox`            | Copies the tree to a throwaway directory. `bin/cell-sandbox` also installs the packages of a cell                                                                 |
 | `bin/matrix-run`         | Runs every cell through `bin/run-cell`, with coverage or in random order with a seed                                                                              |
 | `bin/coverage-report`    | Merges line and branch coverage of all cells per file, and fails below the floor                                                                                  |
-| `bin/mutate`             | Changes `src/` one small step at a time and runs the cells that cover the changed line                                                                            |
+| `bin/mutate`             | Changes `src/` one small step at a time and runs the cells that cover the changed statement                                                                       |
 | `bin/mutation-verdicts`  | Reports the score per file. Fails on a surviving change without a verdict (`lib/mutation/rules.js`) and on a score under 90 percent                               |
 | `bin/fault-run`          | Runs the client against a local server that misbehaves in 21 ways                                                                                                 |
 | `bin/soak`               | Runs a `cluster` app for a long time with faults and worker restarts                                                                                              |

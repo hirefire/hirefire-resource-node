@@ -279,8 +279,8 @@ async function coverage() {
 }
 
 function plan(mutant, core, cellCoverage) {
-  const lines = [mutant.statementLine]
-  for (let line = mutant.line; line <= mutant.endLine; line += 1)
+  const lines = []
+  for (let line = mutant.statementLine; line <= mutant.endLine; line += 1)
     lines.push(line)
   const steps = []
   const coreTests = Object.entries(core.byFile[mutant.file] || {})
