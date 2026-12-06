@@ -30,7 +30,7 @@ describe("safeLog", () => {
       "rediss://***@redis.example:6380/1",
     ],
     ["redis://:secret@host/0?password=other#x", "redis://***@host/0"],
-    ["redis://:pa?ss#wo@host/0", "redis://***@host/0"],
+    ["redis://:pa?ss#wo@host/0", "redis://***"],
     ["postgres://db.example/app?password=secret", "postgres://db.example/app"],
     ["redis://host\n:6379", "redis://host\\n:6379"],
   ])("address names %j as %j", (url, expected) => {
@@ -63,6 +63,22 @@ describe("safeLog", () => {
       "Error: no credentials in redis://host:6379/0 here",
     ],
     ["mail user@example.com", "Error: mail user@example.com"],
+    ["redis://host:6379/0?password=secret", "Error: redis://host:6379/0?***"],
+    ["redis://host:6379/0#secret", "Error: redis://host:6379/0#***"],
+    [
+      "rediss://user:secret@host:6380/0?password=other&ssl_cert_reqs=none",
+      "Error: rediss://***@host:6380/0?***",
+    ],
+    [
+      "postgres://host/app?password=secret failed",
+      "Error: postgres://host/app?*** failed",
+    ],
+    ["redis://?password=secret", "Error: redis://?***"],
+    ["what? who@host", "Error: what? who@host"],
+    ["redis://host:6379/0?name=a@b failed", "Error: redis://*** failed"],
+    ["redis://host:6379/0?password=p@ss", "Error: redis://***"],
+    ["redis://:pa?ss@host:6379/0", "Error: redis://***"],
+    ["redis://:pa#ss@host:6379/0", "Error: redis://***"],
   ])("formatError turns %j into %j", (message, expected) => {
     expect(safeLog.formatError(new Error(message))).toBe(expected)
   })
