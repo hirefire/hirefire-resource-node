@@ -99,11 +99,10 @@ class Session {
     await this._lease.sampleIfDue(async () => {
       this._roundStartedAt = performance.now()
       try {
-        this._sender.trace(
-          await this._sampler.round(this._lease.jobQueues, () =>
-            this._sampling(),
-          ),
+        const trace = await this._sampler.round(this._lease.jobQueues, () =>
+          this._sampling(),
         )
+        this._sender.trace(trace)
       } finally {
         this._roundStartedAt = null
       }

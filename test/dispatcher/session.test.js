@@ -122,6 +122,27 @@ describe("Session", () => {
     return logger.error.mock.calls.map((c) => String(c[0])).join("\n")
   }
 
+  test("the trace of a round goes to the sender that is current when the round ends", async () => {
+    const session = new Session(config())
+    let finishRound
+    session._lease.sampleIfDue = (round) => round()
+    session._sampler.round = () =>
+      new Promise((resolve) => {
+        finishRound = resolve
+      })
+    const failed = { trace: jest.fn() }
+    const current = { trace: jest.fn() }
+    session._sender = failed
+
+    const sampling = session.sample()
+    session._sender = current
+    finishRound({ entries: [] })
+    await sampling
+
+    expect(failed.trace).not.toHaveBeenCalled()
+    expect(current.trace).toHaveBeenCalledWith({ entries: [] })
+  })
+
   test("dispatches web metrics", async () => {
     const bodies = captureIngestBodies()
     const session = configureWebOnly()
