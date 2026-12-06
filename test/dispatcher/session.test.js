@@ -2,7 +2,9 @@ const { freezeTime } = require("../support")
 const nock = require("nock")
 const HireFire = require("../../src")
 const Session = require("../../src/dispatcher/session")
+const Host = require("../../src/host")
 const Lease = require("../../src/lease")
+const Thread = require("../../src/dispatcher/thread")
 const Once = require("../../src/once")
 const Payload = require("../../src/dispatcher/payload")
 const Usage = require("../../src/source/cpu/usage")
@@ -1594,6 +1596,39 @@ describe("Session", () => {
         expect(leases).toHaveLength(2)
         expect(warnings()).toHaveLength(1)
       })
+    })
+  })
+
+  describe("the hold of the first pass", () => {
+    function heldSeconds(session) {
+      const start = jest.spyOn(Thread, "start").mockReturnValue(null)
+      session.start()
+      session.halt()
+      return start.mock.calls[0][3]
+    }
+
+    test("is a second in a web process that has served no request", () => {
+      expect(heldSeconds(configureWebOnly())).toBe(Session.PREFORK_WAIT)
+    })
+
+    test("is a second in a worker thread that may still hand over to the main thread", () => {
+      jest.spyOn(Host, "mayHandOver").mockReturnValue(true)
+
+      expect(heldSeconds(configureWorkersOnly())).toBe(Session.PREFORK_WAIT)
+    })
+
+    test("is none in another process that is no web process", () => {
+      jest.spyOn(Host, "mayHandOver").mockReturnValue(false)
+
+      expect(heldSeconds(configureWorkersOnly())).toBe(0)
+    })
+
+    test("is none once the process has served a request, wherever it runs", () => {
+      jest.spyOn(Host, "mayHandOver").mockReturnValue(true)
+      const session = configureWebOnly()
+      config()._httpActive = true
+
+      expect(heldSeconds(session)).toBe(0)
     })
   })
 })

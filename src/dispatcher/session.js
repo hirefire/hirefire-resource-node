@@ -1,3 +1,4 @@
+const Host = require("../host")
 const Identity = require("../identity")
 const Lease = require("../lease")
 const Plan = require("../plan")
@@ -30,7 +31,7 @@ class Session {
   }
 
   start() {
-    const hold = this._preforkWebHandoff() ? Session.PREFORK_WAIT : 0
+    const hold = this._holdsFirstPass() ? Session.PREFORK_WAIT : 0
     const thread = Thread.start(
       this._configuration,
       this._tracing,
@@ -173,8 +174,11 @@ class Session {
     )
   }
 
-  _preforkWebHandoff() {
-    return !this._configuration._httpActive && Identity.platformHttpRole()
+  _holdsFirstPass() {
+    return (
+      !this._configuration._httpActive &&
+      (Identity.platformHttpRole() || Host.mayHandOver())
+    )
   }
 
   _enterRace() {

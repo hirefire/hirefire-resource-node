@@ -62,6 +62,117 @@ describe("Host", () => {
     expect(answer).toBe(false)
   })
 
+  describe("the channel to the main thread", () => {
+    class Channel {
+      static opened = []
+
+      constructor(name) {
+        this.name = name
+        this.posted = []
+        this.closed = false
+        this.unrefed = false
+        Channel.opened.push(this)
+      }
+
+      postMessage(data) {
+        this.posted.push(data)
+      }
+
+      unref() {
+        this.unrefed = true
+      }
+
+      close() {
+        this.closed = true
+      }
+
+      deliver(data) {
+        this.onmessage({ data })
+      }
+    }
+
+    function load({ main = false, owner, BroadcastChannel = Channel } = {}) {
+      Channel.opened = []
+      let host
+      jest.isolateModules(() => {
+        jest.doMock("worker_threads", () => ({
+          ...jest.requireActual("worker_threads"),
+          isMainThread: main,
+          threadId: main ? 0 : 7,
+          getEnvironmentData: () => owner,
+          setEnvironmentData: () => {},
+          BroadcastChannel,
+        }))
+        host = require("../src/host")
+      })
+      jest.dontMock("worker_threads")
+      return { host, channel: Channel.opened[0] }
+    }
+
+    test("the main thread announces itself and answers each worker thread that asks", () => {
+      const { host, channel } = load({ main: true })
+
+      expect(channel.name).toBe("hirefire-resource")
+      expect(channel.unrefed).toBe(true)
+      expect(channel.posted).toEqual(["above"])
+
+      channel.deliver("ask")
+      channel.deliver("above")
+
+      expect(channel.posted).toEqual(["above", "above"])
+      expect(host.mayHandOver()).toBe(false)
+      expect(host.startsAtBoot()).toBe(true)
+    })
+
+    test("a worker thread with no client above it asks, and hands over when the main thread answers", () => {
+      const { host, channel } = load()
+      const handOver = jest.fn()
+      host.onHandOver(handOver)
+
+      expect(channel.unrefed).toBe(true)
+      expect(channel.posted).toEqual(["ask"])
+      expect(host.startsAtBoot()).toBe(true)
+      expect(host.mayHandOver()).toBe(true)
+
+      channel.deliver("ask")
+      expect(handOver).not.toHaveBeenCalled()
+
+      channel.deliver("above")
+
+      expect(handOver).toHaveBeenCalledTimes(1)
+      expect(channel.closed).toBe(true)
+      expect(host.startsAtBoot()).toBe(false)
+      expect(host.mayHandOver()).toBe(false)
+    })
+
+    test("a worker thread that hears the main thread before the client registers its handover stops starting at boot", () => {
+      const { host, channel } = load()
+
+      channel.deliver("above")
+
+      expect(host.startsAtBoot()).toBe(false)
+    })
+
+    test("a worker thread below a thread that loaded the client opens no channel", () => {
+      const { host, channel } = load({ owner: 3 })
+
+      expect(channel).toBeUndefined()
+      expect(host.startsAtBoot()).toBe(false)
+      expect(host.mayHandOver()).toBe(false)
+    })
+
+    test("a worker thread whose channel cannot be opened keeps the rule of the environment data", () => {
+      const { host } = load({
+        BroadcastChannel: function () {
+          throw new Error("no channel")
+        },
+      })
+
+      expect(host.startsAtBoot()).toBe(true)
+      expect(host.mayHandOver()).toBe(false)
+    })
+  })
+
   describe("in real processes", () => {
     test("a cluster primary stops at its first fork, its worker reports, and the primary reports again when it is alone", async () => {
       expect(await run("cluster")).toEqual([
@@ -98,6 +209,30 @@ describe("Host", () => {
       ])
     })
 
+    test("a worker thread that loaded the client before the main thread stops when the main thread loads it", async () => {
+      expect(await runFixture("late_main.js")).toEqual([
+        "thread booted true",
+        "main booted true",
+        "thread running false",
+      ])
+    })
+
+    test("a worker thread that has served a request keeps reporting when the main thread loads the client", async () => {
+      expect(await runFixture("late_main.js", "serves")).toEqual([
+        "thread booted true",
+        "main booted true",
+        "thread running true",
+      ])
+    })
+
+    test("a worker thread that cannot open the channel starts as before", async () => {
+      expect(await runFixture("late_main.js", "nochannel")).toEqual([
+        "thread booted true",
+        "main booted true",
+        "thread running true",
+      ])
+    })
+
     test("a worker thread starts with the first request it serves", async () => {
       expect(await run("thread", "serves")).toEqual([
         "main booted true",
@@ -109,8 +244,12 @@ describe("Host", () => {
 
     async function runAgainstServer(name, variables = {}) {
       const paths = new Set()
+      const leases = new Set()
       const server = http.createServer((request, response) => {
         if (fromClient(request)) paths.add(request.url)
+        if (request.url === "/metrics/lease") {
+          leases.add(request.headers["hirefire-process-id"])
+        }
         request.resume().on("end", () => {
           response.writeHead(200, {
             "HireFire-Lease": "granted",
@@ -146,13 +285,22 @@ describe("Host", () => {
       })
       server.closeAllConnections()
       await new Promise((resolve) => server.close(resolve))
-      return { outcome, paths: [...paths].sort() }
+      return { outcome, paths: [...paths].sort(), leases: leases.size }
     }
 
     test("a process with nothing left to do exits while the loops of the client sleep", async () => {
       expect(await runAgainstServer("exit.js")).toEqual({
         outcome: 0,
         paths: ["/metrics/ingest", "/metrics/lease"],
+        leases: 1,
+      })
+    }, 15_000)
+
+    test("a worker thread that loads the client after the main thread, but was made before it, asks for no lease", async () => {
+      expect(await runAgainstServer("thread_before_client.js")).toEqual({
+        outcome: 0,
+        paths: ["/metrics/ingest", "/metrics/lease"],
+        leases: 1,
       })
     }, 15_000)
 
@@ -223,6 +371,7 @@ describe("Host", () => {
       expect(await runAgainstServer("request.js")).toEqual({
         outcome: 0,
         paths: ["/metrics/ingest"],
+        leases: 0,
       })
     }, 15_000)
 
@@ -251,7 +400,11 @@ describe("Host", () => {
       proxy.closeAllConnections()
       await new Promise((resolve) => proxy.close(resolve))
 
-      expect(result).toEqual({ outcome: 0, paths: ["/metrics/ingest"] })
+      expect(result).toEqual({
+        outcome: 0,
+        paths: ["/metrics/ingest"],
+        leases: 0,
+      })
       expect(proxied).toEqual([])
     }, 15_000)
   })
