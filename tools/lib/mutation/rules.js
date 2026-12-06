@@ -126,6 +126,16 @@ rule(
 )
 rule(
   {
+    file: "src/dispatcher.js",
+    mutator: "string",
+    original: '"HireFire"',
+    on: /^const LOADED = new AsyncResource\(/,
+  },
+  "equivalent",
+  "the type of the async resource only labels it for the async hooks of the app, and the session starts in the context where the module was loaded whatever the label",
+)
+rule(
+  {
     file: "src/host.js",
     mutator: "string",
     original: '"hirefire-resource"',
