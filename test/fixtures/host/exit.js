@@ -6,4 +6,4 @@ HireFire.configure((config) => {
   config.dyno("worker", () => 3)
 })
 processRequestQueueTime(String(Date.now()))
-setTimeout(() => {}, 1500)
+setTimeout(() => {}, 3000)
