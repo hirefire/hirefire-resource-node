@@ -291,6 +291,12 @@ async function main() {
     plan: { job_queues: [{ name: "worker", strategy: "jqs" }] },
   })
   specs.push({
+    name: "worker-threads-before-the-client",
+    command: ["node", "apps/threads_before_client.js"],
+    env: { DYNO: "worker.1" },
+    plan: { job_queues: [{ name: "worker", strategy: "jqs" }] },
+  })
+  specs.push({
     name: "bullmq-worker",
     command: ["node", "apps/bullmq_worker.js"],
     env: { DYNO: "worker.1", REDIS_URL, HOST_WORK: "1" },
