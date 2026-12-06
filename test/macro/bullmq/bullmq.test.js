@@ -663,8 +663,11 @@ describe("BullMQ", () => {
 
   test("a sample of a Redis without a BullMQ queue fails and says why", async () => {
     await redis.flushdb()
-    const why =
-      /^No BullMQ queue is in this Redis\. .*BullMQ's PostgreSQL backend/
+    const why = new RegExp(
+      "^No BullMQ queue is in this Redis\\. HireFire reads BullMQ queues " +
+        'from Redis under the prefix "bull", so it cannot count the queues ' +
+        "of BullMQ's PostgreSQL backend or those of another prefix\\.$",
+    )
 
     await expect(jobQueueSize({ connection: redisURL })).rejects.toThrow(why)
     await expect(jobQueueWorking({ connection: redisURL })).rejects.toThrow(why)
@@ -691,6 +694,13 @@ describe("BullMQ", () => {
     expect(
       await jobQueueWorking("critical", "default", { connection: redisURL }),
     ).toBe(1)
+  })
+
+  test("an all-queues sample finds a queue by its wait list when its meta hash is gone", async () => {
+    await defaultQueue.add("liveJob", {})
+    await redis.del("bull:default:meta")
+
+    expect(await jobQueueSize({ connection: redisURL })).toBe(1)
   })
 
   test("an all-queues sample finds a queue that BullMQ created and that holds no job", async () => {
