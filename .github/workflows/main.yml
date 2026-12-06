@@ -51,7 +51,7 @@ jobs:
     timeout-minutes: 30
     services:
       redis:
-        image: redis:7
+        image: redis:7.4.12
         ports:
           - 6379:6379
         options: >-
@@ -60,7 +60,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
       postgres:
-        image: postgres:16
+        image: postgres:16.16
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
           POSTGRES_USER: postgres
