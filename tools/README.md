@@ -9,7 +9,7 @@ Run every script from the repository root with the first Node.js of `.tool-versi
 | `bin/services`           | Starts the test services with one Redis per slot                                                                                                                  |
 | `bin/sandbox`            | Copies the tree to a throwaway directory. `bin/cell-sandbox` also installs the packages of a cell                                                                 |
 | `bin/matrix-run`         | Runs every cell through `bin/run-cell`, with coverage or in random order with a seed                                                                              |
-| `bin/coverage-report`    | Merges line and branch coverage of all cells per file                                                                                                             |
+| `bin/coverage-report`    | Merges line and branch coverage of all cells per file, and fails below the floor                                                                                  |
 | `bin/mutate`             | Changes `src/` one small step at a time and runs the cells that cover the changed line                                                                            |
 | `bin/mutation-verdicts`  | Reports the score per file. Fails on a surviving change without a verdict (`lib/mutation/rules.js`) and on a score under 90 percent                               |
 | `bin/fault-run`          | Runs the client against a local server that misbehaves in 21 ways                                                                                                 |
@@ -25,7 +25,7 @@ Run every script from the repository root with the first Node.js of `.tool-versi
 
 ## Coverage
 
-`npm run coverage` runs every cell with coverage and prints lines and branches per file, merged over all cells. The Nest 12 cells add nothing to it, because their runner does not instrument.
+`npm run coverage` runs every cell with coverage and prints lines and branches per file, merged over all cells. It fails below the floor of 98 percent of lines and 95 percent of branches, set at the top of `bin/coverage-report`. The Nest 12 cells add nothing to it, because their runner does not instrument.
 
 ## Hosts
 

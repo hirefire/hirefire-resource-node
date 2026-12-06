@@ -6,6 +6,9 @@ const path = require("path")
 const { createCoverageMap } = require("istanbul-lib-coverage")
 const { root, runDirectory } = require("../lib/paths")
 
+const LINE_FLOOR = 98
+const BRANCH_FLOOR = 95
+
 const name = process.argv[2]
 if (!name) {
   console.error("usage: tools/bin/coverage-report <run>")
@@ -140,3 +143,14 @@ fs.writeFileSync(
 )
 fs.writeFileSync(path.join(directory, "coverage.txt"), rows.join("\n") + "\n")
 console.log(rows.join("\n"))
+
+function rate({ total, covered }) {
+  return total === 0 ? 100 : (covered / total) * 100
+}
+
+if (rate(totals.lines) < LINE_FLOOR || rate(totals.branches) < BRANCH_FLOOR) {
+  console.error(
+    `coverage is below the floor of ${LINE_FLOOR}% of lines and ${BRANCH_FLOOR}% of branches`,
+  )
+  process.exit(1)
+}
