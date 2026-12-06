@@ -19,7 +19,12 @@ if [ ! -d node_modules ]; then
   npm ci --silent --no-audit --no-fund
 fi
 if [ "$#" -gt 0 ]; then
-  before="$(node -p 'new Date(Date.now() - 14 * 864e5).toISOString()')"
-  npm install "$@" --no-save --save-peer --no-audit --no-fund --silent --before "$before"
+  IFS=. read -r npm_major npm_minor _ <<<"$(npm -v)"
+  if [ "$npm_major" -gt 11 ] || { [ "$npm_major" -eq 11 ] && [ "$npm_minor" -ge 10 ]; }; then
+    cooldown=(--min-release-age=14)
+  else
+    cooldown=(--before "$(node -p 'new Date(Date.now() - 14 * 864e5).toISOString()')")
+  fi
+  npm install "$@" --no-save --save-peer --no-audit --no-fund --silent "${cooldown[@]}"
 fi
 echo "$dest"
