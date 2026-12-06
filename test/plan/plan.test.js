@@ -81,6 +81,9 @@ describe("Plan", () => {
       expect(Plan.ADAPTERS.bullmq.source({ connection: { host: "x" } })).toBe(
         null,
       )
+      expect(Plan.ADAPTERS.pg_boss.source({ connection: { query() {} } })).toBe(
+        null,
+      )
     } finally {
       for (const key of keys) {
         if (saved[key] === undefined) delete process.env[key]
