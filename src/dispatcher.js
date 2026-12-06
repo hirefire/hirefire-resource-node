@@ -1,5 +1,8 @@
+const { AsyncResource } = require("node:async_hooks")
 const Session = require("./dispatcher/session")
 const safeLog = require("./log")
+
+const LOADED = new AsyncResource("HireFire")
 
 class Dispatcher {
   static JOIN_TIMEOUT = 5
@@ -13,7 +16,9 @@ class Dispatcher {
   start() {
     if (this._stopping || this._session) return false
 
-    this._session = new Session(this._configuration).start()
+    this._session = LOADED.runInAsyncScope(() =>
+      new Session(this._configuration).start(),
+    )
     this._log("info", "Starting dispatcher.")
     return true
   }
