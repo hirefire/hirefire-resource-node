@@ -19,6 +19,7 @@ if [ ! -d node_modules ]; then
   npm ci --silent --no-audit --no-fund
 fi
 if [ "$#" -gt 0 ]; then
-  npm install "$@" --no-save --save-peer --no-audit --no-fund --silent
+  before="$(node -p 'new Date(Date.now() - 14 * 864e5).toISOString()')"
+  npm install "$@" --no-save --save-peer --no-audit --no-fund --silent --before "$before"
 fi
 echo "$dest"
