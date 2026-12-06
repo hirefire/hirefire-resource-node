@@ -38,3 +38,5 @@ No result is committed to this repository. Every script writes under `tools/resu
 ## Throwaway copies
 
 A cell installs its packages into `node_modules`, so two cells never run in one tree. The tools copy the tree to the temporary directory of the system, one copy per Node.js version for the matrix and one per cell for the mutation run. `TOOLS_SANDBOXES` names another place.
+
+`bin/mutate prepare` makes the copies of the mutation run and the map of which test covers which line, and `bin/mutate run` uses both as they are. After a change to `src/` or `test/`, run `prepare` again: otherwise the cells run the tests of before, and a change that a new test catches survives.
