@@ -19,6 +19,18 @@ describe("optional packages", () => {
     )
   })
 
+  test("a working directory that is gone leaves the packages that the client resolves", () => {
+    jest.spyOn(process, "cwd").mockImplementation(() => {
+      throw Object.assign(new Error("ENOENT: uv_cwd"), { code: "ENOENT" })
+    })
+    try {
+      expect(installed("nock")).toBe(true)
+      expect(installed("hirefire-no-such-package")).toBe(false)
+    } finally {
+      jest.restoreAllMocks()
+    }
+  })
+
   describe("in an install that keeps each package to its declared dependencies", () => {
     let scratch
     let app

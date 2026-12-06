@@ -10,7 +10,8 @@ function installed(name) {
 }
 
 function origin(name) {
-  for (const file of [__filename, path.join(process.cwd(), "index.js")]) {
+  for (const file of [__filename, appIndex()]) {
+    if (file === null) continue
     const from = createRequire(file)
     try {
       from.resolve(name)
@@ -18,6 +19,14 @@ function origin(name) {
     } catch {}
   }
   return null
+}
+
+function appIndex() {
+  try {
+    return path.join(process.cwd(), "index.js")
+  } catch {
+    return null
+  }
 }
 
 module.exports = { load, installed }
