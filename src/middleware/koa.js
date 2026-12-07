@@ -1,10 +1,7 @@
-const { processRequestQueueTime } = require("../middleware")
+const { processHeaders } = require("../middleware")
 
 async function HireFireMiddlewareKoa(ctx, next) {
-  processRequestQueueTime(
-    () => ctx.get("X-Request-Start"),
-    () => ctx.get("X-Queue-Start"),
-  )
+  processHeaders(ctx)
   await next()
 }
 

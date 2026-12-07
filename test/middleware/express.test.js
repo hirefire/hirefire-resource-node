@@ -78,6 +78,27 @@ describe("Express", () => {
     })
   })
 
+  test("measures a request once when mounted twice", async () => {
+    process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
+    const second = Math.floor(Date.now() / 1000)
+    jest.spyOn(Date, "now").mockReturnValue(second * 1000)
+    process.env.DYNO = "web.1"
+
+    const doubleApp = express()
+    doubleApp.use(HireFireMiddlewareExpress)
+    doubleApp.use(HireFireMiddlewareExpress)
+    doubleApp.use((_req, res) => res.status(200).send("Hello"))
+
+    const response = await request(await local(doubleApp))
+      .get("/")
+      .set("X-Request-Start", String(second * 1000 - 1234))
+
+    expect(response.status).toBe(200)
+    expect(HireFire.configuration.buffer.flush().web.rqt).toEqual({
+      [second]: { sum: 1234, count: 1 },
+    })
+  })
+
   test("info path is passed through to the app", async () => {
     process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
     process.env.DYNO = "web.1"

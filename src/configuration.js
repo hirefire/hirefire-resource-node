@@ -22,6 +22,7 @@ class Configuration {
     this._dispatcher = null
     this._alwaysOnCpu = null
     this._alwaysOnHttp = null
+    this._requestSource = undefined
     this._httpActive = false
     this._once = new Once(this)
   }
@@ -32,6 +33,7 @@ class Configuration {
 
   set token(value) {
     this.#token = value
+    this._requestSource = undefined
   }
 
   get dispatchThread() {
@@ -123,6 +125,18 @@ class Configuration {
       this._alwaysOnHttp = new HTTP(name, this)
     }
     return this._alwaysOnHttp
+  }
+
+  _resolveRequestSource() {
+    if (this._requestSource !== undefined) return this._requestSource
+
+    const source = this.httpSource
+    if (this._dispatcher?.running()) this._requestSource = source
+    return source
+  }
+
+  _resetRequestSource() {
+    this._requestSource = undefined
   }
 
   activeCpuSources() {
@@ -234,7 +248,14 @@ class Configuration {
 }
 
 function coerceName(name) {
-  const stripped = presence(name)
+  let stripped = null
+  if (typeof name !== "symbol") {
+    try {
+      stripped = presence(name)
+    } catch {
+      stripped = null
+    }
+  }
 
   if (stripped === null) {
     throw new TypeError(
@@ -256,7 +277,13 @@ function coerceName(name) {
 }
 
 function inspect(value) {
-  return typeof value === "string" ? `"${value}"` : String(value)
+  if (typeof value === "string") return `"${value}"`
+  if (typeof value === "symbol") return value.toString()
+  try {
+    return String(value)
+  } catch {
+    return "[Object: null prototype]"
+  }
 }
 
 Configuration.MissingSamplerError = MissingSamplerError

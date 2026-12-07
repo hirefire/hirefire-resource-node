@@ -16,6 +16,7 @@ class Dispatcher {
   start() {
     if (this._stopping || this._session) return false
 
+    this._configuration._resetRequestSource()
     this._session = LOADED.runInAsyncScope(() =>
       new Session(this._configuration).start(),
     )
@@ -29,6 +30,7 @@ class Dispatcher {
 
     this._stopping = true
     this._session = null
+    this._configuration._resetRequestSource()
     try {
       session.halt()
       if (flush) {

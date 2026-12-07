@@ -37,6 +37,13 @@ class HireFire {
     )
   }
 
+  _samplesRequests() {
+    return (
+      !this._stopped &&
+      (this.configuration._requestSource !== undefined || this._reports())
+    )
+  }
+
   _handOver() {
     const configuration = this.configuration
     if (configuration._httpActive || !configuration._dispatcher) return

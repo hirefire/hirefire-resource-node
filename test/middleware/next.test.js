@@ -96,5 +96,19 @@ describe("Next.js", () => {
         [second]: { sum: 567, count: 1 },
       })
     })
+
+    test("measures a request once when wrapped around the HireFire middleware", () => {
+      process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
+      const second = Math.floor(Date.now() / 1000)
+      jest.spyOn(Date, "now").mockReturnValue(second * 1000)
+      process.env.DYNO = "web.1"
+      const wrapped = withHireFire(middleware)
+
+      wrapped(request({ "X-Request-Start": String(second * 1000 - 567) }))
+
+      expect(HireFire.configuration.buffer.flush().web.rqt).toEqual({
+        [second]: { sum: 567, count: 1 },
+      })
+    })
   })
 })

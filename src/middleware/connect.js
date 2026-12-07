@@ -1,10 +1,7 @@
-const { processRequestQueueTime } = require("../middleware")
+const { processHeaders } = require("../middleware")
 
 function HireFireMiddlewareConnect(req, res, next) {
-  processRequestQueueTime(
-    () => req.headers["x-request-start"],
-    () => req.headers["x-queue-start"],
-  )
+  processHeaders(req)
   next()
 }
 

@@ -1,7 +1,7 @@
 const { freezeTime } = require("./support")
 const HireFire = require("../src")
 const Dispatcher = require("../src/dispatcher")
-const { processRequestQueueTime } = require("../src/middleware")
+const { processHeaders, processRequestQueueTime } = require("../src/middleware")
 
 describe("middleware", () => {
   let start
@@ -387,5 +387,76 @@ describe("middleware", () => {
     processRequestQueueTime("1700000000000")
     expect(HireFire.configuration.rqtEnabled).toBe(false)
     expect(Object.keys(HireFire.configuration.buffer.flush())).toHaveLength(0)
+  })
+
+  test("measures a single request object at most once across repeated calls", () => {
+    process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
+    process.env.DYNO = "web.1"
+    freezeTime(1700000001)
+    const req = { headers: { "x-request-start": "1700000000000" } }
+
+    processHeaders(req)
+    processHeaders(req)
+    processRequestQueueTime("1700000000000", undefined, req)
+
+    expect(HireFire.configuration.buffer.flush().web.rqt).toEqual({
+      1700000001: { sum: 1000, count: 1 },
+    })
+
+    const second = { headers: { "x-request-start": "1700000000500" } }
+    processHeaders(second)
+    expect(HireFire.configuration.buffer.flush().web.rqt).toEqual({
+      1700000001: { sum: 500, count: 1 },
+    })
+  })
+
+  test("processHeaders swallows throwing header access and skips when inactive", () => {
+    const broken = {}
+    Object.defineProperty(broken, "headers", {
+      get() {
+        throw new Error("headers boom")
+      },
+    })
+    expect(() => processHeaders(broken)).not.toThrow()
+
+    process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
+    process.env.DYNO = "web.1"
+    expect(() => processHeaders(broken)).not.toThrow()
+  })
+
+  test("caches requestSource while dispatcher is running and resets on token change or stop", async () => {
+    start.mockRestore()
+    process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
+    process.env.DYNO = "web.1"
+    freezeTime(1700000001)
+
+    const httpSourceSpy = jest.spyOn(
+      HireFire.configuration,
+      "httpSource",
+      "get",
+    )
+    HireFire.configuration.dispatcher.start()
+
+    processHeaders({ headers: { "x-request-start": "1700000000000" } })
+    processHeaders({ headers: { "x-request-start": "1700000000000" } })
+    expect(httpSourceSpy).toHaveBeenCalledTimes(1)
+
+    HireFire.configuration.token = "OTHER_TOKEN"
+    processHeaders({ headers: { "x-request-start": "1700000000000" } })
+    expect(httpSourceSpy).toHaveBeenCalledTimes(2)
+
+    await HireFire.configuration.dispatcher.stop({ flush: false })
+    expect(HireFire.configuration._requestSource).toBeUndefined()
+  })
+
+  test("does not invoke queueStart callback when requestStart is present", () => {
+    process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
+    process.env.DYNO = "web.1"
+    freezeTime(1700000001)
+    const queueStart = jest.fn(() => "1700000000000")
+
+    processRequestQueueTime(() => "1700000000000", queueStart)
+
+    expect(queueStart).not.toHaveBeenCalled()
   })
 })

@@ -457,6 +457,33 @@ describe("Configuration", () => {
       )
     })
 
+    test("handles Symbol and null-prototype inputs in error formatting", () => {
+      expect(() => config.dyno(Symbol("x"), () => 1)).toThrow(
+        new TypeError(
+          "config.dyno requires a dyno name as its first argument (got Symbol(x)).",
+        ),
+      )
+      expect(() => config.dyno(Object.create(null), () => 1)).toThrow(
+        new TypeError(
+          "config.dyno requires a dyno name as its first argument (got [Object: null prototype]).",
+        ),
+      )
+      expect(() => {
+        config.dispatchThread = Symbol("off")
+      }).toThrow(
+        new TypeError(
+          "Invalid value Symbol(off) for config.dispatchThread. Pass true, false, or null.",
+        ),
+      )
+      expect(() => {
+        config.dispatchThread = Object.create(null)
+      }).toThrow(
+        new TypeError(
+          "Invalid value [Object: null prototype] for config.dispatchThread. Pass true, false, or null.",
+        ),
+      )
+    })
+
     test.each([
       ["nope", '"nope"'],
       [42, "42"],
