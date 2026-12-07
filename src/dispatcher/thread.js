@@ -100,7 +100,10 @@ class Thread {
     this.tick()
   }
 
-  halt() {}
+  halt() {
+    const buffer = this._configuration.buffer
+    if (buffer.onSample === this._hook) buffer.onSample = null
+  }
 
   report() {
     this.tick()
@@ -139,8 +142,10 @@ class Thread {
   finish(seconds) {
     if (this._gone) return
     this.tick()
+    if (this._gone) return
     this._worker.ref()
     this._post({ type: "stop", seconds })
+    if (this._gone) return
     return new Promise((resolve) => {
       const timer = setTimeout(
         () => {

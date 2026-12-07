@@ -4,7 +4,7 @@ const os = require("os")
 const path = require("path")
 const worker_threads = require("worker_threads")
 const { MessageChannel } = worker_threads
-const { local, capture } = require("../support")
+const { local, capture, fromClient } = require("../support")
 const HireFire = require("../../src")
 const Thread = require("../../src/dispatcher/thread")
 const Sender = require("../../src/dispatcher/sender")
@@ -40,7 +40,7 @@ async function ingest(status = 200) {
     request.setEncoding("utf8")
     request.on("data", (chunk) => (body += chunk))
     request.on("end", () => {
-      if (request.url === "/metrics/ingest") {
+      if (fromClient(request) && request.url === "/metrics/ingest") {
         requests.push({ at: Date.now(), headers: request.headers, body })
       }
       response.writeHead(request.url === "/metrics/ingest" ? status : 200)
@@ -59,7 +59,10 @@ const SERVER = `
     request.setEncoding("utf8")
     request.on("data", (chunk) => (body += chunk))
     request.on("end", () => {
-      if (request.url === "/metrics/ingest") {
+      if (
+        /^Bearer /.test(request.headers.authorization || "") &&
+        request.url === "/metrics/ingest"
+      ) {
         parentPort.postMessage({ at: Date.now(), headers: request.headers, body })
       }
       response.end()
@@ -96,8 +99,6 @@ function second() {
   return Math.floor(Date.now() / 1000)
 }
 
-// Stands in for a Worker. It keeps what the main side posts, answers a stop
-// when asked to, and lets a test send the events of a thread.
 function fakeWorker({ answers = false, refuses = () => false } = {}) {
   const handlers = {}
   const worker = {
@@ -573,6 +574,57 @@ describe("Thread", () => {
       expect(failed).toBe(1)
     })
 
+    test("finish returns immediately and flushes via fallback sender when stop cannot be posted", async () => {
+      process.env.DYNO = "web.1"
+      const requests = await ingest()
+      const lines = capture()
+      let count = 0
+      const worker = fakeWorker({
+        refuses: (message) => {
+          count += 1
+          return (
+            count > 1 && (message.type === "tick" || message.type === "stop")
+          )
+        },
+      })
+      jest.spyOn(worker_threads, "Worker").mockImplementation(() => worker)
+
+      HireFire.configuration.dispatcher.start()
+      HireFire.configuration.buffer.sample("worker", "jqs", 7)
+
+      const started = performance.now()
+      await HireFire.configuration.dispatcher.stop({ flush: true })
+      const elapsed = performance.now() - started
+
+      expect(elapsed).toBeLessThan(1000)
+      expect(
+        lines.some(([, msg]) => msg.includes("final flush is skipped")),
+      ).toBe(false)
+      expect(requests).toHaveLength(1)
+      expect(metrics(requests[0], "worker")).toEqual({
+        jqs: expect.objectContaining({}),
+      })
+      expect(Object.values(metrics(requests[0], "worker").jqs)).toEqual([7])
+    })
+
+    test("stop without flush detaches buffer.onSample immediately", async () => {
+      process.env.DYNO = "web.1"
+      const worker = fakeWorker()
+      jest.spyOn(worker_threads, "Worker").mockImplementation(() => worker)
+
+      HireFire.configuration.dispatcher.start()
+      expect(HireFire.configuration.buffer.onSample).not.toBeNull()
+
+      await HireFire.configuration.dispatcher.stop({ flush: false })
+
+      expect(HireFire.configuration.buffer.onSample).toBeNull()
+      expect(worker.terminated).toBe(1)
+
+      HireFire.configuration.buffer.sample("worker", "jqs", 9)
+      const flushed = HireFire.configuration.buffer.flush()
+      expect(Object.values(flushed.worker.jqs)).toEqual([9])
+    })
+
     test("when its thread exits, with the exit code", () => {
       process.env.DYNO = "web.1"
       const lines = capture()
@@ -734,9 +786,6 @@ describe("Thread", () => {
   describe("the file of the thread", () => {
     let root
 
-    // Jest resolves the name of the package under test to the package itself
-    // from any folder, so a lookup that finds nothing needs a resolver of
-    // Node that is told to find nothing.
     function fileWithoutAPackage() {
       let file
       jest.isolateModules(() => {
@@ -944,7 +993,9 @@ describe("Thread", () => {
 
     test("skips the final flush of a stop that its loop does not finish in time, says so, and answers", async () => {
       let arrived = 0
-      const server = await local(() => arrived++)
+      const server = await local((request) => {
+        if (fromClient(request)) arrived++
+      })
       process.env.HIREFIRE_DATA_URL = `http://127.0.0.1:${
         server.address().port
       }`
@@ -1022,12 +1073,12 @@ describe("Thread", () => {
     test("posts each line at its level", () => {
       const [stand, posted] = context()
 
-      for (const level of ["debug", "info", "warn", "error"]) {
+      for (const level of ["info", "warn", "error"]) {
         stand.logger[level](`a ${level} line`)
       }
 
       expect(posted).toEqual(
-        ["debug", "info", "warn", "error"].map((level) => ({
+        ["info", "warn", "error"].map((level) => ({
           type: "log",
           level,
           message: `a ${level} line`,

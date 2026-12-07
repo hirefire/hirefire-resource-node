@@ -10,9 +10,6 @@ const Thread = require("./thread")
 const safeLog = require("../log")
 
 class Session {
-  static PAYLOAD_SIZE_LIMIT = Sender.PAYLOAD_SIZE_LIMIT
-  static DEFAULT_DISPATCH_FREQUENCY = Sender.DEFAULT_DISPATCH_FREQUENCY
-  static MAX_DISPATCH_FREQUENCY = Sender.MAX_DISPATCH_FREQUENCY
   static SAMPLE_ROUND_LIMIT = 60
   static PREFORK_WAIT = 1
 
@@ -21,7 +18,7 @@ class Session {
     this._lease = new Lease(configuration)
     this._loop = new Loop(configuration)
     this._tracing = () => this._lease.trace()
-    this._sender = new Sender(configuration, this._tracing)
+    this._sender = null
     this._dispatchLoop = null
     this._leaseLoop = null
     this._sampleLoop = null
@@ -38,7 +35,7 @@ class Session {
       () => this._fallBack(),
       hold,
     )
-    if (thread) this._sender = thread
+    this._sender = thread ?? new Sender(this._configuration, this._tracing)
     this._dispatchLoop = Promise.resolve().then(async () => {
       if (hold > 0) await this._loop.pause(hold)
       await this._loop.cycle(async () => {
@@ -51,7 +48,7 @@ class Session {
 
   halt() {
     this._loop.halt()
-    this._sender.halt()
+    this._sender?.halt()
   }
 
   join(seconds) {
@@ -59,11 +56,15 @@ class Session {
   }
 
   close() {
-    return this._sender.close()
+    return this._sender?.close()
   }
 
   abandon() {
-    this._dispatchLoop.then(() => this.close())
+    if (this._sender instanceof Thread) {
+      this._sender.close()
+      return
+    }
+    this._dispatchLoop?.then(() => this.close())
   }
 
   async finish(seconds) {
@@ -76,11 +77,13 @@ class Session {
       return this.abandon()
     }
 
-    await this._sender.finish(seconds)
+    const initial = this._ensureSender()
+    await initial.finish(seconds)
+    if (this._sender !== initial) await this._sender.finish(seconds)
   }
 
   report() {
-    return this._sender.report()
+    return this._ensureSender().report()
   }
 
   async renew() {
@@ -103,7 +106,7 @@ class Session {
         const trace = await this._sampler.round(this._lease.jobQueues, () =>
           this._sampling(),
         )
-        this._sender.trace(trace)
+        this._ensureSender().trace(trace)
       } finally {
         this._roundStartedAt = null
       }
@@ -111,7 +114,11 @@ class Session {
   }
 
   flush() {
-    return this._sender.flush()
+    return this._ensureSender().flush()
+  }
+
+  _ensureSender() {
+    return (this._sender ??= new Sender(this._configuration, this._tracing))
   }
 
   _fallBack() {
@@ -122,7 +129,7 @@ class Session {
     try {
       await this._loop.cycle(async () => {
         await this.renew()
-        if (this._lease.granted()) this._ensureSampleLoop()
+        if (this._sampling()) this._ensureSampleLoop()
       })
     } finally {
       await this._lease.close()

@@ -246,13 +246,15 @@ describe("Host", () => {
       const paths = new Set()
       const leases = new Set()
       const server = http.createServer((request, response) => {
-        if (fromClient(request)) paths.add(request.url)
-        if (request.url === "/metrics/lease") {
-          leases.add(request.headers["hirefire-process-id"])
+        if (fromClient(request)) {
+          paths.add(request.url)
+          if (request.url === "/metrics/lease") {
+            leases.add(request.headers["hirefire-process-id"])
+          }
         }
         request.resume().on("end", () => {
           response.writeHead(200, {
-            "HireFire-Lease": "granted",
+            "HireFire-Lease-Granted": "true",
             "HireFire-Lease-TTL": "5",
             "HireFire-Sample-Frequency": "1",
             "HireFire-Dispatch-Frequency": "1",
@@ -310,7 +312,7 @@ describe("Host", () => {
         let body = ""
         request.on("data", (chunk) => (body += chunk))
         request.on("end", () => {
-          if (request.url === "/metrics/ingest") {
+          if (fromClient(request) && request.url === "/metrics/ingest") {
             arrivals.push({ at: Date.now(), body })
           }
           response.end()

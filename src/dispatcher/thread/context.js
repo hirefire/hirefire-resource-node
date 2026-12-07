@@ -15,7 +15,6 @@ class Context {
     const post = (level) => (message) =>
       port.postMessage({ type: "log", level, message })
     this.logger = {
-      debug: post("debug"),
       info: post("info"),
       warn: post("warn"),
       error: post("error"),

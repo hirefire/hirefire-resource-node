@@ -2,6 +2,7 @@ const { freezeTime } = require("../support")
 const nock = require("nock")
 const HireFire = require("../../src")
 const Session = require("../../src/dispatcher/session")
+const Sender = require("../../src/dispatcher/sender")
 const Host = require("../../src/host")
 const Lease = require("../../src/lease")
 const Thread = require("../../src/dispatcher/thread")
@@ -41,7 +42,7 @@ describe("Session", () => {
 
   function injectOversizedSeries(name = "web", strategy = "rqt") {
     const buffer = config().buffer
-    buffer.sample("x".repeat(Session.PAYLOAD_SIZE_LIMIT), strategy, 1)
+    buffer.sample("x".repeat(Sender.PAYLOAD_SIZE_LIMIT), strategy, 1)
     buffer.sample(name, strategy, 1)
   }
 
@@ -209,7 +210,7 @@ describe("Session", () => {
   })
 
   test("a payload of exactly 131072 bytes is sent and one byte more is dropped", async () => {
-    const limit = Session.PAYLOAD_SIZE_LIMIT
+    const limit = Sender.PAYLOAD_SIZE_LIMIT
     expect(limit).toBe(131072)
     const bodies = captureIngestBodies()
     const session = new Session(config())
@@ -644,7 +645,7 @@ describe("Session", () => {
   })
 
   test("a payload of exactly 131072 bytes keeps its trace, and one byte more is sent without it", async () => {
-    const limit = Session.PAYLOAD_SIZE_LIMIT
+    const limit = Sender.PAYLOAD_SIZE_LIMIT
     stubLease(
       true,
       JSON.stringify({
@@ -1293,7 +1294,7 @@ describe("Session", () => {
   })
 
   test("clamps an over large dispatch frequency to the maximum", async () => {
-    expect(Session.MAX_DISPATCH_FREQUENCY).toBe(30)
+    expect(Sender.MAX_DISPATCH_FREQUENCY).toBe(30)
     const bodies = captureIngestBodiesWithDispatchFrequency(130)
     const session = configureWebOnly()
     freezeTime(1000)
@@ -1309,7 +1310,7 @@ describe("Session", () => {
   test.each([0, -5, "nonsense", "5s", "1.5", ""])(
     "keeps its dispatch frequency when the server sends %j",
     async (value) => {
-      expect(Session.DEFAULT_DISPATCH_FREQUENCY).toBe(1)
+      expect(Sender.DEFAULT_DISPATCH_FREQUENCY).toBe(1)
       const bodies = captureIngestBodiesWithDispatchFrequency(value)
       const session = configureWebOnly()
       freezeTime(1000)
