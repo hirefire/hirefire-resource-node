@@ -4,8 +4,8 @@ cd "$(dirname "$0")/.."
 
 usage() {
   cat >&2 <<'EOF'
-Usage: bin/run-cell <package> <major> <testfile>
-       bin/run-cell core
+Usage: bin/run-cell <package> <major> <testfile> [jest args...]
+       bin/run-cell core [jest args...]
 
 Runs one matrix cell: installs <package>@<major> (--no-save --save-peer, the form npm 11 accepts for an optional peer) and runs <testfile>.
 "core" runs the full suite minus the version-pinned integration files.
@@ -20,8 +20,9 @@ package="${1:-}"
 [ -n "$package" ] || usage
 
 if [ "$package" = "core" ]; then
+  shift
   ignore="$(jq -r '[.integrations[] | select(.package != "core") | .test] | join("|")' test/matrix.json)"
-  exec npx --no-install jest --testPathIgnorePatterns "$ignore"
+  exec npx --no-install jest --testPathIgnorePatterns "$ignore" "$@"
 fi
 
 major="${2:-}"
@@ -29,6 +30,7 @@ testfile="${3:-}"
 if [ -z "$major" ] || [ -z "$testfile" ]; then
   usage
 fi
+shift 3
 
 IFS=. read -r npm_major npm_minor _ <<<"$(npm -v)"
 if [ "$npm_major" -gt 11 ] || { [ "$npm_major" -eq 11 ] && [ "$npm_minor" -ge 10 ]; }; then
@@ -49,9 +51,9 @@ else
   npm install "${package}@${major}" --no-save --save-peer --no-audit --no-fund --silent "${cooldown[@]}"
 fi
 if [ "$package" = "pg-boss" ] || [ "$package" = "bullmq" ] || [ "$package" = "bull" ]; then
-  exec npx --no-install jest --runInBand "$testfile"
+  exec npx --no-install jest --runInBand "$testfile" "$@"
 fi
 if [ "$package" = "@nestjs/platform-express" ] && [ "$major" -ge 12 ]; then
-  exec npx --no-install jest --runner=jest-light-runner "$testfile"
+  exec npx --no-install jest --runner=jest-light-runner "$testfile" "$@"
 fi
-exec npx --no-install jest "$testfile"
+exec npx --no-install jest "$testfile" "$@"

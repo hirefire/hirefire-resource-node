@@ -1,0 +1,158 @@
+#!/usr/bin/env node
+"use strict"
+
+const { execFileSync } = require("child_process")
+const fs = require("fs")
+const path = require("path")
+
+const LINE_FLOOR = 98
+const BRANCH_FLOOR = 95
+
+const root = path.resolve(__dirname, "..")
+process.chdir(root)
+
+const matrix = JSON.parse(
+  fs.readFileSync(path.join(root, "test", "matrix.json"), "utf8"),
+)
+const nodeMajor = Number(process.versions.node.split(".")[0])
+const excludes = matrix.excludes || []
+
+const cells = []
+for (const integration of matrix.integrations) {
+  for (const major of integration.majors) {
+    const excluded = excludes.some(
+      (entry) =>
+        entry.package === integration.package &&
+        entry.major === major &&
+        entry.node === nodeMajor,
+    )
+    if (excluded) continue
+    const name =
+      integration.package === "core"
+        ? "core"
+        : `${integration.package}@${major}`
+    cells.push({
+      id: name.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, ""),
+      name,
+      package: integration.package,
+      major,
+      test: integration.test,
+    })
+  }
+}
+
+execFileSync(path.join(root, "bin", "services"), ["up"], { stdio: "inherit" })
+execFileSync("npm", ["ci", "--silent"], { stdio: "inherit" })
+
+const coverageRoot = path.join(root, "coverage", "cells")
+fs.rmSync(coverageRoot, { recursive: true, force: true })
+fs.mkdirSync(coverageRoot, { recursive: true })
+
+for (const cell of cells) {
+  const dir = path.join(coverageRoot, cell.id)
+  const jestArgs = [
+    "--coverage",
+    "--coverageReporters=json",
+    `--coverageDirectory=${dir}`,
+  ]
+  const args =
+    cell.package === "core"
+      ? ["core", ...jestArgs]
+      : [cell.package, String(cell.major), cell.test, ...jestArgs]
+  console.log(`\n--- ${cell.name} (Node ${nodeMajor}) ---`)
+  execFileSync(path.join(root, "bin", "run-cell"), args, { stdio: "inherit" })
+}
+
+function sourceFiles(dir) {
+  const found = []
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) found.push(...sourceFiles(full))
+    else if (entry.name.endsWith(".js")) found.push(path.relative(root, full))
+  }
+  return found.sort()
+}
+
+const { createCoverageMap } = require("istanbul-lib-coverage")
+const merged = createCoverageMap({})
+const emptyCells = []
+for (const cell of cells) {
+  const file = path.join(coverageRoot, cell.id, "coverage-final.json")
+  if (!fs.existsSync(file)) {
+    emptyCells.push(cell.id)
+    continue
+  }
+  const raw = JSON.parse(fs.readFileSync(file, "utf8"))
+  const rebased = {}
+  for (const data of Object.values(raw)) {
+    const rel = path.relative(root, data.path)
+    if (!rel.startsWith(`src${path.sep}`)) continue
+    rebased[rel] = { ...data, path: rel }
+  }
+  if (Object.keys(rebased).length === 0) {
+    emptyCells.push(cell.id)
+    continue
+  }
+  merged.merge(createCoverageMap(rebased))
+}
+
+const totals = {
+  lines: { total: 0, covered: 0 },
+  branches: { total: 0, covered: 0 },
+  functions: { total: 0, covered: 0 },
+}
+const unloaded = []
+const rows = [
+  "",
+  "file | lines | branches | uncovered lines | lines with an untaken branch",
+]
+
+function percent({ total, covered }) {
+  return total === 0 ? "100.00" : ((covered / total) * 100).toFixed(2)
+}
+
+function rate({ total, covered }) {
+  return total === 0 ? 100 : (covered / total) * 100
+}
+
+const allSources = sourceFiles(path.join(root, "src"))
+for (const rel of allSources) {
+  if (!merged.files().includes(rel)) {
+    unloaded.push(rel)
+    continue
+  }
+  const coverage = merged.fileCoverageFor(rel)
+  const summary = coverage.toSummary()
+  const branches = coverage.getBranchCoverageByLine()
+  const partial = Object.keys(branches)
+    .filter((line) => branches[line].covered < branches[line].total)
+    .map(Number)
+  rows.push(
+    [
+      rel,
+      `${summary.lines.covered}/${summary.lines.total} (${percent(summary.lines)}%)`,
+      `${summary.branches.covered}/${summary.branches.total} (${percent(summary.branches)}%)`,
+      coverage.getUncoveredLines().join(",") || "-",
+      partial.join(",") || "-",
+    ].join(" | "),
+  )
+  for (const kind of ["lines", "branches", "functions"]) {
+    totals[kind].total += summary[kind].total
+    totals[kind].covered += summary[kind].covered
+  }
+}
+
+rows.push(
+  `TOTAL | ${totals.lines.covered}/${totals.lines.total} (${percent(totals.lines)}%) | ${totals.branches.covered}/${totals.branches.total} (${percent(totals.branches)}%) | functions ${totals.functions.covered}/${totals.functions.total} (${percent(totals.functions)}%)`,
+)
+rows.push(`files under src: ${allSources.length}`)
+rows.push(`files no cell loads: ${unloaded.join(", ") || "none"}`)
+rows.push(`cells without coverage data: ${emptyCells.join(", ") || "none"}`)
+console.log(rows.join("\n"))
+
+if (rate(totals.lines) < LINE_FLOOR || rate(totals.branches) < BRANCH_FLOOR) {
+  console.error(
+    `coverage is below the floor of ${LINE_FLOOR}% of lines and ${BRANCH_FLOOR}% of branches`,
+  )
+  process.exit(1)
+}
