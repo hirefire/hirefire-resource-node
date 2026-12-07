@@ -82,6 +82,13 @@ expectType<void>(connectMiddleware({}, {}, next))
 expectType<Promise<void>>(
   koaMiddleware({ request: { headers: {} } }, async () => {}),
 )
+expectType<Promise<void>>(
+  koaMiddleware(
+    { request: { headers: {} } },
+    async (): Promise<unknown> => undefined,
+  ),
+)
+expectType<Promise<void>>(fastifyMiddleware({}))
 expectType<Promise<void>>(fastifyMiddleware({}, {}))
 expectType<(nextRequest: any) => any>(nextMiddleware.middleware)
 expectType<
@@ -92,6 +99,10 @@ expectType<
 
 expectType<Promise<number>>(bullmq.jobQueueSize())
 expectType<Promise<number>>(bullmq.jobQueueSize("default"))
+expectType<Promise<number>>(bullmq.jobQueueSize(["default", "mailer"]))
+expectType<Promise<number>>(
+  bullmq.jobQueueSize(["default", "mailer"] as const, { skipWorking: true }),
+)
 expectType<Promise<number>>(
   bullmq.jobQueueSize("default", { connection: "redis://localhost:6379/0" }),
 )
@@ -127,6 +138,10 @@ expectType<typeof bullmq.JobQueueLatencyUnsupportedError>(
 )
 
 expectType<Promise<number>>(bull.jobQueueSize("default"))
+expectType<Promise<number>>(bull.jobQueueSize(["default", "mailer"]))
+expectType<Promise<number>>(
+  bull.jobQueueSize(["default", "mailer"] as const, { skipWorking: true }),
+)
 expectType<Promise<number>>(bull.jobQueueSize("default", { skipWorking: true }))
 expectType<Promise<number>>(
   bull.jobQueueSize("default", {
@@ -150,6 +165,12 @@ expectType<typeof bull.JobQueueLatencyUnsupportedError>(
 )
 
 expectType<Promise<number>>(pgBoss.jobQueueSize("default"))
+expectType<Promise<number>>(pgBoss.jobQueueSize(["default", "mailer"]))
+expectType<Promise<number>>(
+  pgBoss.jobQueueSize(["default", "mailer"] as const, { skipWorking: true }),
+)
+expectType<Promise<number>>(pgBoss.jobQueueLatency(["default", "mailer"]))
+expectType<Promise<number>>(pgBoss.jobQueueWorking(["default", "mailer"]))
 expectType<Promise<number>>(
   pgBoss.jobQueueSize("default", { skipWorking: true }),
 )

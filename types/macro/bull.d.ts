@@ -1,3 +1,4 @@
+type QueueArg = string | readonly string[]
 export type BullOptions = {
   connection?: string | object
   connectionOptions?: object
@@ -5,17 +6,17 @@ export type BullOptions = {
 export type BullSizeOptions = BullOptions & {
   skipWorking?: boolean
 }
-export function jobQueueLatency(...queues: string[]): Promise<never>
+export function jobQueueLatency(...queues: QueueArg[]): Promise<never>
 export function jobQueueLatency(
-  ...queuesAndOptions: (string | BullOptions)[]
+  ...queuesAndOptions: (QueueArg | BullOptions)[]
 ): Promise<never>
-export function jobQueueSize(...queues: string[]): Promise<number>
+export function jobQueueSize(...queues: QueueArg[]): Promise<number>
 export function jobQueueSize(
-  ...queuesAndOptions: (string | BullSizeOptions)[]
+  ...queuesAndOptions: (QueueArg | BullSizeOptions)[]
 ): Promise<number>
-export function jobQueueWorking(...queues: string[]): Promise<number>
+export function jobQueueWorking(...queues: QueueArg[]): Promise<number>
 export function jobQueueWorking(
-  ...queuesAndOptions: (string | BullOptions)[]
+  ...queuesAndOptions: (QueueArg | BullOptions)[]
 ): Promise<number>
 import { JobQueueLatencyUnsupportedError } from "../errors"
 export { JobQueueLatencyUnsupportedError }

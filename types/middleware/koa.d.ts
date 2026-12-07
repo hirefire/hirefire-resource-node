@@ -1,5 +1,5 @@
 export = HireFireMiddlewareKoa
 declare function HireFireMiddlewareKoa(
   ctx: any,
-  next: () => Promise<void>,
+  next: () => Promise<any>,
 ): Promise<void>

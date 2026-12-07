@@ -1,5 +1,5 @@
 export = HireFireMiddlewareFastify
 declare function HireFireMiddlewareFastify(
   fastify: any,
-  options: any,
+  options?: any,
 ): Promise<void>

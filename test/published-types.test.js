@@ -2,7 +2,6 @@ const fs = require("fs")
 const path = require("path")
 const ts = require("typescript")
 const pkg = require("../package.json")
-const Configuration = require("../src/configuration")
 
 const root = path.resolve(__dirname, "..")
 const BANNED_NAMES = ["service", "tracking", "Web", "Worker", "Workers"]
@@ -102,17 +101,6 @@ function isValueSymbol(checker, symbol) {
   return Boolean(resolved.flags & ts.SymbolFlags.Value)
 }
 
-function unwrapNullish(type) {
-  if (!type.isUnion()) return [type]
-  return type.types.filter(
-    (part) =>
-      !(
-        part.flags &
-        (ts.TypeFlags.Null | ts.TypeFlags.Undefined | ts.TypeFlags.Void)
-      ),
-  )
-}
-
 const dtsFiles = walkDts(path.join(root, "types"))
 const program = ts.createProgram(dtsFiles, {
   module: ts.ModuleKind.Node16,
@@ -176,35 +164,6 @@ function dtsMembers(type) {
         name !== "constructor" && name !== "prototype" && !name.startsWith("_"),
     )
     .sort()
-}
-
-function typeOfProperty(type, name) {
-  const symbol = type.getProperty(name)
-  if (!symbol)
-    throw new Error(`missing property ${name} on ${checker.typeToString(type)}`)
-  const declaration = symbol.valueDeclaration || symbol.declarations[0]
-  return checker.getTypeOfSymbolAtLocation(symbol, declaration)
-}
-
-function returnType(type, methodName) {
-  const methodType = typeOfProperty(type, methodName)
-  const signature = methodType.getCallSignatures()[0]
-  if (!signature) {
-    throw new Error(
-      `no call signature for ${methodName} on ${checker.typeToString(type)}`,
-    )
-  }
-  return signature.getReturnType()
-}
-
-function arrayElementType(type) {
-  if (checker.isArrayType(type) || checker.isTupleType(type)) {
-    const args = checker.getTypeArguments(type)
-    if (args && args.length > 0) return args[0]
-  }
-  const index = type.getNumberIndexType()
-  if (index) return index
-  throw new Error(`not an array type: ${checker.typeToString(type)}`)
 }
 
 function assertSameNames(label, jsNames, dtsNames) {

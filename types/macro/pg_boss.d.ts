@@ -1,3 +1,4 @@
+type QueueArg = string | readonly string[]
 export type Queryable = {
   query: (...args: any[]) => any
 }
@@ -10,15 +11,15 @@ export type PgBossOptions = {
 export type PgBossSizeOptions = PgBossOptions & {
   skipWorking?: boolean
 }
-export function jobQueueLatency(...queues: string[]): Promise<number>
+export function jobQueueLatency(...queues: QueueArg[]): Promise<number>
 export function jobQueueLatency(
-  ...queuesAndOptions: (string | PgBossOptions)[]
+  ...queuesAndOptions: (QueueArg | PgBossOptions)[]
 ): Promise<number>
-export function jobQueueSize(...queues: string[]): Promise<number>
+export function jobQueueSize(...queues: QueueArg[]): Promise<number>
 export function jobQueueSize(
-  ...queuesAndOptions: (string | PgBossSizeOptions)[]
+  ...queuesAndOptions: (QueueArg | PgBossSizeOptions)[]
 ): Promise<number>
-export function jobQueueWorking(...queues: string[]): Promise<number>
+export function jobQueueWorking(...queues: QueueArg[]): Promise<number>
 export function jobQueueWorking(
-  ...queuesAndOptions: (string | PgBossOptions)[]
+  ...queuesAndOptions: (QueueArg | PgBossOptions)[]
 ): Promise<number>
