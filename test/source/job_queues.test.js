@@ -1,5 +1,5 @@
-const JobQueues = require("../src/source/jobQueues")
-const JobQueue = require("../src/source/jobQueue")
+const JobQueues = require("../../src/source/job_queues")
+const JobQueue = require("../../src/source/job_queue")
 
 describe("JobQueues", () => {
   test("any tells whether a job queue was added", () => {

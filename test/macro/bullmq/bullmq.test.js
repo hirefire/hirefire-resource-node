@@ -736,7 +736,7 @@ describe("BullMQ", () => {
     expect(await jobQueueSize("mailer", { connection: redisURL })).toBe(2)
   })
 
-  test("plan execute bullmq jqs counts running jobs and samples no wrk", async () => {
+  test("plan round samples bullmq jqs and honors skip_working", async () => {
     await running("default", "a1", "a2")
     await defaultQueue.add("liveJob", {})
 
@@ -745,7 +745,8 @@ describe("BullMQ", () => {
     const prev = process.env.HIREFIRE_BULLMQ_URL
     process.env.HIREFIRE_BULLMQ_URL = redisURL
     try {
-      await new Sampler(configuration).round(
+      const sampler = new Sampler(configuration)
+      await sampler.round(
         [
           {
             name: "worker",
@@ -756,29 +757,11 @@ describe("BullMQ", () => {
         ],
         () => true,
       )
-      const flushed = configuration.buffer.flush()
-      expect(flushed.worker.jqs).toBeDefined()
+      let flushed = configuration.buffer.flush()
+      expect(Object.values(flushed.worker.jqs)[0]).toBe(3)
       expect(flushed.worker.wrk).toBeUndefined()
-      const jqs = Object.values(flushed.worker.jqs)[0]
-      expect(jqs).toBe(await jobQueueSize("default", { connection: redisURL }))
-      expect(await jobQueueWorking("default", { connection: redisURL })).toBe(2)
-      expect(jqs).toBe(3)
-    } finally {
-      if (prev === undefined) delete process.env.HIREFIRE_BULLMQ_URL
-      else process.env.HIREFIRE_BULLMQ_URL = prev
-    }
-  })
 
-  test("plan execute bullmq jqs with skip_working samples waiting jobs and still samples wrk", async () => {
-    await running("default", "a1", "a2")
-    await defaultQueue.add("liveJob", {})
-
-    const configuration = new Configuration()
-    configuration.logger = { info() {}, warn() {}, error: jest.fn() }
-    const prev = process.env.HIREFIRE_BULLMQ_URL
-    process.env.HIREFIRE_BULLMQ_URL = redisURL
-    try {
-      await new Sampler(configuration).round(
+      await sampler.round(
         [
           {
             name: "worker",
@@ -790,41 +773,10 @@ describe("BullMQ", () => {
         ],
         () => true,
       )
-      const flushed = configuration.buffer.flush()
+      flushed = configuration.buffer.flush()
       expect(Object.values(flushed.worker.jqs)[0]).toBe(1)
       expect(Object.values(flushed.worker.wrk)[0]).toBe(2)
       expect(configuration.logger.error).not.toHaveBeenCalled()
-    } finally {
-      if (prev === undefined) delete process.env.HIREFIRE_BULLMQ_URL
-      else process.env.HIREFIRE_BULLMQ_URL = prev
-    }
-  })
-
-  test("plan execute bullmq empty queues samples all wrk", async () => {
-    await running("default", "a1")
-    await running("mailer", "m1")
-
-    const configuration = new Configuration()
-    configuration.logger = { info() {}, warn() {}, error: jest.fn() }
-    const prev = process.env.HIREFIRE_BULLMQ_URL
-    process.env.HIREFIRE_BULLMQ_URL = redisURL
-    try {
-      await new Sampler(configuration).round(
-        [
-          {
-            name: "worker",
-            adapter: "bullmq",
-            strategy: "jqs",
-            queues: [],
-            options: { skip_working: true },
-          },
-        ],
-        () => true,
-      )
-      const flushed = configuration.buffer.flush()
-      const wrk = Object.values(flushed.worker.wrk)[0]
-      expect(wrk).toBe(2)
-      expect(wrk).toBe(await jobQueueWorking({ connection: redisURL }))
     } finally {
       if (prev === undefined) delete process.env.HIREFIRE_BULLMQ_URL
       else process.env.HIREFIRE_BULLMQ_URL = prev

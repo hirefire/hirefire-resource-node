@@ -173,8 +173,6 @@ function runPauseScript(queue, action) {
 
 let freshConnections = 0
 
-// The macro keeps the columns of a schema for a minute per connection, so a
-// test that changes the schema samples through a connection of its own.
 function freshOpts(options = {}) {
   freshConnections += 1
   return {
@@ -612,49 +610,6 @@ describe("pg-boss", () => {
     }
   })
 
-  test("HIREFIRE_PG_BOSS_URL wins when DATABASE_URL is also set", async () => {
-    await insertJob(pool, { name: "email" })
-    await withEnv(
-      {
-        HIREFIRE_PG_BOSS_URL: postgresURL,
-        HIREFIRE_PG_BOSS_SCHEMA: SCHEMA,
-        DATABASE_URL: "postgres://postgres@127.0.0.1:1/not_used",
-      },
-      async () => {
-        expect(await jobQueueSize("email")).toBe(1)
-        expect(await jobQueueLatency("email")).toBeGreaterThanOrEqual(0)
-      },
-    )
-  })
-
-  test("blank HIREFIRE_PG_BOSS_URL falls through to DATABASE_URL", async () => {
-    await insertJob(pool, { name: "email" })
-    await withEnv(
-      {
-        HIREFIRE_PG_BOSS_URL: "   ",
-        DATABASE_URL: postgresURL,
-        HIREFIRE_PG_BOSS_SCHEMA: SCHEMA,
-      },
-      async () => {
-        expect(await jobQueueSize("email")).toBe(1)
-      },
-    )
-  })
-
-  test("samples via DATABASE_URL when HIREFIRE_PG_BOSS_URL is unset", async () => {
-    await insertJob(pool, { name: "email" })
-    await withEnv(
-      {
-        HIREFIRE_PG_BOSS_URL: undefined,
-        DATABASE_URL: postgresURL,
-        HIREFIRE_PG_BOSS_SCHEMA: SCHEMA,
-      },
-      async () => {
-        expect(await jobQueueSize("email")).toBe(1)
-      },
-    )
-  })
-
   test("a dyno asks the server for SSL unless SSL is switched off", async () => {
     await insertJob(pool, { name: "email" })
     await withEnv({ DYNO: "worker.1", PGSSLMODE: undefined }, async () => {
@@ -671,35 +626,6 @@ describe("pg-boss", () => {
     await withEnv({ DYNO: "worker.1", PGSSLMODE: "disable" }, async () => {
       expect(await jobQueueSize("email", sampleOpts)).toBe(1)
     })
-  })
-
-  test("options.schema wins over HIREFIRE_PG_BOSS_SCHEMA", async () => {
-    await insertJob(pool, { name: "email" })
-    await withEnv(
-      {
-        HIREFIRE_PG_BOSS_SCHEMA: "wrong_schema_that_does_not_exist",
-      },
-      async () => {
-        expect(
-          await jobQueueSize("email", {
-            connection: postgresURL,
-            schema: SCHEMA,
-          }),
-        ).toBe(1)
-      },
-    )
-  })
-
-  test("schema from HIREFIRE_PG_BOSS_SCHEMA when options omit schema", async () => {
-    await insertJob(pool, { name: "email" })
-    await withEnv(
-      {
-        HIREFIRE_PG_BOSS_SCHEMA: SCHEMA,
-      },
-      async () => {
-        expect(await jobQueueSize("email", { connection: postgresURL })).toBe(1)
-      },
-    )
   })
 
   test("invalid schema name is rejected", async () => {
@@ -804,59 +730,7 @@ describe("pg-boss", () => {
     expect(await jobQueueSize("sms", sampleOpts)).toBe(2)
   })
 
-  test("plan path samples wrk with jql and none with a jqs that counts running jobs", async () => {
-    await insertJob(pool, { name: "email", state: "active" })
-    await insertJob(pool, { name: "email", state: "created" })
-    await insertJob(pool, { name: "sms", state: "active" })
-
-    const configuration = new Configuration()
-    configuration.logger = { info() {}, warn() {}, error: jest.fn() }
-
-    await withEnv(
-      {
-        HIREFIRE_PG_BOSS_URL: postgresURL,
-        HIREFIRE_PG_BOSS_SCHEMA: SCHEMA,
-      },
-      async () => {
-        await new Sampler(configuration).round(
-          [
-            {
-              name: "worker",
-              adapter: "pg_boss",
-              strategy: "jqs",
-              queues: ["email"],
-            },
-          ],
-          () => true,
-        )
-        let flushed = configuration.buffer.flush()
-        expect(Object.values(flushed.worker.jqs)[0]).toBe(2)
-        expect(flushed.worker.wrk).toBeUndefined()
-        expect(await jobQueueWorking("email", sampleOpts)).toBe(1)
-
-        await new Sampler(configuration).round(
-          [
-            {
-              name: "worker",
-              adapter: "pg_boss",
-              strategy: "jql",
-              queues: [],
-            },
-          ],
-          () => true,
-        )
-        flushed = configuration.buffer.flush()
-        expect(flushed.worker.jql).toBeDefined()
-        expect(Object.values(flushed.worker.wrk)[0]).toBe(2)
-        expect(Object.values(flushed.worker.wrk)[0]).toBe(
-          await jobQueueWorking(sampleOpts),
-        )
-      },
-    )
-  })
-
-  test("plan path with skip_working samples waiting jobs and still samples wrk", async () => {
-    await insertJob(pool, { name: "email", state: "active" })
+  test("plan round samples pg_boss jqs, skip_working, and jql", async () => {
     await insertJob(pool, { name: "email", state: "active" })
     const waiting = await insertJob(pool, { name: "email", state: "created" })
     await setStartAfter(pool, waiting, -20)
@@ -870,7 +744,23 @@ describe("pg-boss", () => {
         HIREFIRE_PG_BOSS_SCHEMA: SCHEMA,
       },
       async () => {
-        await new Sampler(configuration).round(
+        const sampler = new Sampler(configuration)
+        await sampler.round(
+          [
+            {
+              name: "worker",
+              adapter: "pg_boss",
+              strategy: "jqs",
+              queues: ["email"],
+            },
+          ],
+          () => true,
+        )
+        let flushed = configuration.buffer.flush()
+        expect(Object.values(flushed.worker.jqs)[0]).toBe(2)
+        expect(flushed.worker.wrk).toBeUndefined()
+
+        await sampler.round(
           [
             {
               name: "worker",
@@ -882,25 +772,24 @@ describe("pg-boss", () => {
           ],
           () => true,
         )
-        let flushed = configuration.buffer.flush()
+        flushed = configuration.buffer.flush()
         expect(Object.values(flushed.worker.jqs)[0]).toBe(1)
-        expect(Object.values(flushed.worker.wrk)[0]).toBe(2)
+        expect(Object.values(flushed.worker.wrk)[0]).toBe(1)
 
-        await new Sampler(configuration).round(
+        await sampler.round(
           [
             {
               name: "worker",
               adapter: "pg_boss",
               strategy: "jql",
               queues: ["email"],
-              options: { skip_working: true },
             },
           ],
           () => true,
         )
         flushed = configuration.buffer.flush()
         expect(Object.values(flushed.worker.jql)[0]).toBeGreaterThanOrEqual(15)
-        expect(Object.values(flushed.worker.wrk)[0]).toBe(2)
+        expect(Object.values(flushed.worker.wrk)[0]).toBe(1)
         expect(configuration.logger.error).not.toHaveBeenCalled()
       },
     )

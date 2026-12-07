@@ -1,8 +1,8 @@
 const fs = require("fs")
 const path = require("path")
-const Usage = require("../../src/source/cpu/usage")
+const Usage = require("../../../src/source/cpu/usage")
 
-const FIXTURE_ROOT = path.join(__dirname, "../fixtures/cpu")
+const FIXTURE_ROOT = path.join(__dirname, "../../fixtures/cpu")
 const NPROC_SENTINEL = 97
 const CEDAR_DEDICATED = [
   "performance_m",

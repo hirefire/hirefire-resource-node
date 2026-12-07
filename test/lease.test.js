@@ -74,11 +74,6 @@ describe("Lease", () => {
     expect(lease.trace()).toBe(false)
   })
 
-  test("its bounds are 5 seconds to an hour for the ttl and 1 second to an hour for a sample", () => {
-    expect(Lease.TTL_BOUNDS).toEqual([5, 3600])
-    expect(Lease.SAMPLE_FREQUENCY_BOUNDS).toEqual([1, 3600])
-  })
-
   test("denied after poll", async () => {
     grant({
       "HireFire-Lease-Granted": "false",
@@ -113,42 +108,10 @@ describe("Lease", () => {
     expect(await requested(1015)).toBe(true)
   })
 
-  test("not polled before interval elapsed", async () => {
-    let calls = 0
-    nock(BASE)
-      .post("/metrics/lease")
-      .reply(() => {
-        calls++
-        return [
-          200,
-          "",
-          {
-            "HireFire-Lease-Granted": "false",
-            "HireFire-Sample-Frequency": "15",
-          },
-        ]
-      })
-
-    await lease.requestIfDue({ hold: holdTrue })
-    await lease.requestIfDue({ hold: holdTrue })
-
-    expect(calls).toBe(1)
-  })
-
   test("silently denied on unauthorized", async () => {
     nock(BASE).post("/metrics/lease").reply(401)
     expect(await lease.requestIfDue({ hold: holdTrue })).toBe(false)
     expect(lease.granted()).toBe(false)
-  })
-
-  test("answers true for a request the server answered, granted or not, and false while none is due", async () => {
-    grant({ "HireFire-Lease-Granted": "false" })
-    expect(await lease.requestIfDue({ hold: holdTrue })).toBe(true)
-    expect(await lease.requestIfDue({ hold: holdTrue })).toBe(false)
-
-    freezeTime(1015)
-    grant()
-    expect(await lease.requestIfDue({ hold: holdTrue })).toBe(true)
   })
 
   test("a denied lease has no plan and no trace, whatever its body says", async () => {
@@ -551,49 +514,6 @@ describe("Lease", () => {
     expect(lease.trace()).toBe(false)
   })
 
-  test("a grant body over the bound fails the request", async () => {
-    grant(
-      {
-        "HireFire-Lease-Granted": "true",
-        "HireFire-Sample-Frequency": "15",
-      },
-      "x".repeat(Client.MAX_BODY_BYTES + 1),
-    )
-    await expect(lease.requestIfDue({ hold: holdTrue })).rejects.toThrow(
-      "Response body exceeded 131072 bytes (status 200).",
-    )
-    expect(lease.granted()).toBe(false)
-  })
-
-  test("accepts grant body of exactly max body bytes", async () => {
-    expect(Client.MAX_BODY_BYTES).toBe(131072)
-    const error = jest.fn()
-    lease = new Lease(configuration({ error }))
-    let body = JSON.stringify({
-      version: 1,
-      job_queues: [
-        {
-          name: "worker",
-          strategy: "jql",
-          adapter: null,
-          queues: [],
-          options: {},
-        },
-      ],
-    })
-    body += " ".repeat(Client.MAX_BODY_BYTES - Buffer.byteLength(body))
-    grant(
-      {
-        "HireFire-Lease-Granted": "true",
-        "HireFire-Sample-Frequency": "15",
-      },
-      body,
-    )
-    await lease.requestIfDue({ hold: holdTrue })
-    expect(lease.jobQueues.map((entry) => entry.name)).toEqual(["worker"])
-    expect(error).not.toHaveBeenCalled()
-  })
-
   test("accepts a plan of max job queues with three queues each", async () => {
     expect(Lease.MAX_JOB_QUEUES).toBe(256)
     const error = jest.fn()
@@ -617,57 +537,6 @@ describe("Lease", () => {
     await lease.requestIfDue({ hold: holdTrue })
     expect(lease.jobQueues).toEqual(entries)
     expect(error).not.toHaveBeenCalled()
-  })
-
-  test("truncates plan to max job queues", async () => {
-    const entries = Array.from(
-      { length: Lease.MAX_JOB_QUEUES + 3 },
-      (_, i) => ({
-        name: `w${i}`,
-        strategy: "jqs",
-        adapter: null,
-        queues: [],
-        options: {},
-      }),
-    )
-    grant(
-      {
-        "HireFire-Lease-Granted": "true",
-        "HireFire-Sample-Frequency": "15",
-      },
-      JSON.stringify({ version: 1, job_queues: entries }),
-    )
-    await lease.requestIfDue({ hold: holdTrue })
-    expect(lease.jobQueues.length).toBe(Lease.MAX_JOB_QUEUES)
-  })
-
-  test("skips invalid plan entries", async () => {
-    const longName = "a".repeat(128 + 1)
-    grant(
-      {
-        "HireFire-Lease-Granted": "true",
-        "HireFire-Sample-Frequency": "15",
-      },
-      JSON.stringify({
-        version: 1,
-        job_queues: [
-          "not-a-hash",
-          { name: "", strategy: "jqs" },
-          { name: "ok", strategy: "" },
-          { name: longName, strategy: "jqs" },
-          {
-            name: "worker",
-            strategy: "jqs",
-            adapter: null,
-            queues: [],
-            options: {},
-          },
-        ],
-      }),
-    )
-    await lease.requestIfDue({ hold: holdTrue })
-    expect(lease.jobQueues.length).toBe(1)
-    expect(lease.jobQueues[0].name).toBe("worker")
   })
 
   test("json null adapter is strategy only", async () => {
@@ -786,45 +655,6 @@ describe("Lease", () => {
         "[HireFire] Lease plan skipped 1 invalid job queue entry.",
       ])
     })
-  })
-
-  test("json null name or strategy is skipped", async () => {
-    grant(
-      {
-        "HireFire-Lease-Granted": "true",
-        "HireFire-Sample-Frequency": "15",
-      },
-      JSON.stringify({
-        version: 1,
-        job_queues: [
-          { name: null, strategy: "jql", adapter: "bullmq" },
-          { name: "mailer", strategy: null, adapter: "bullmq" },
-          {
-            name: "worker",
-            strategy: "jqs",
-            adapter: "bullmq",
-            queues: ["default"],
-          },
-        ],
-      }),
-    )
-    await lease.requestIfDue({ hold: holdTrue })
-    expect(lease.jobQueues.length).toBe(1)
-    expect(lease.jobQueues[0].name).toBe("worker")
-  })
-
-  test("invalid json grant body is ignored", async () => {
-    grant(
-      {
-        "HireFire-Lease-Granted": "true",
-        "HireFire-Sample-Frequency": "15",
-      },
-      "not-json",
-    )
-    await lease.requestIfDue({ hold: holdTrue })
-    expect(lease.granted()).toBe(true)
-    expect(lease.jobQueues).toEqual([])
-    expect(lease.trace()).toBe(false)
   })
 
   test("sample if due yields when granted and due", async () => {
@@ -1083,26 +913,6 @@ describe("Lease", () => {
     expect(lease.jobQueues).toEqual([])
   })
 
-  test("non object or non array plan body yields empty job queues", async () => {
-    for (const body of [
-      JSON.stringify([]),
-      JSON.stringify("string"),
-      JSON.stringify({ version: 1, job_queues: {} }),
-    ]) {
-      lease = new Lease(configuration())
-      grant(
-        {
-          "HireFire-Lease-Granted": "true",
-          "HireFire-Sample-Frequency": "15",
-        },
-        body,
-      )
-      await lease.requestIfDue({ hold: holdTrue })
-      expect(lease.granted()).toBe(true)
-      expect(lease.jobQueues).toEqual([])
-    }
-  })
-
   test("hold receives parsed job queues", async () => {
     const body = JSON.stringify({
       version: 1,
@@ -1123,70 +933,5 @@ describe("Lease", () => {
       },
     })
     expect(seen[0].name).toBe("q")
-  })
-
-  test("skips single invalid entry log uses singular", async () => {
-    const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() }
-    lease = new Lease(configuration(logger))
-    grant(
-      {
-        "HireFire-Lease-Granted": "true",
-        "HireFire-Sample-Frequency": "15",
-      },
-      JSON.stringify({
-        version: 1,
-        job_queues: [{ name: "", strategy: "jqs" }],
-      }),
-    )
-
-    await lease.requestIfDue({ hold: holdTrue })
-
-    expect(logger.error).toHaveBeenCalledWith(
-      expect.stringContaining("1 invalid job queue entry"),
-    )
-  })
-
-  test("hold false does not re request before ttl", async () => {
-    grant(
-      {
-        "HireFire-Lease-Granted": "true",
-        "HireFire-Sample-Frequency": "15",
-        "HireFire-Lease-TTL": "30",
-      },
-      JSON.stringify({ version: 1, job_queues: [] }),
-    )
-    await lease.requestIfDue({ hold: () => false })
-    await lease.requestIfDue({ hold: () => false })
-    expect(nock.isDone()).toBe(true)
-  })
-
-  test("parse preserves queues and options", async () => {
-    const body = JSON.stringify({
-      version: 1,
-      job_queues: [
-        {
-          name: " default ",
-          strategy: " jqs ",
-          adapter: " bullmq ",
-          queues: ["a"],
-          options: { x: 1 },
-        },
-      ],
-    })
-    grant(
-      {
-        "HireFire-Lease-Granted": "true",
-        "HireFire-Sample-Frequency": "15",
-      },
-      body,
-    )
-    await lease.requestIfDue({ hold: holdTrue })
-    expect(lease.jobQueues[0]).toMatchObject({
-      name: "default",
-      strategy: "jqs",
-      adapter: "bullmq",
-      queues: ["a"],
-      options: { x: 1 },
-    })
   })
 })

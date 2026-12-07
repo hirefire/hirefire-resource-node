@@ -1,9 +1,9 @@
 jest.mock("ioredis", () => jest.fn())
 
 const IORedis = require("ioredis")
-const { sample, activity } = require("../../src/macro/helpers/sample_redis")
-const sampleRound = require("../../src/sample_round")
-const { SampleIncompleteError } = require("../../src/errors")
+const { sample, activity } = require("../../../src/macro/helpers/sample_redis")
+const sampleRound = require("../../../src/sample_round")
+const { SampleIncompleteError } = require("../../../src/errors")
 
 const URL = "redis://127.0.0.1:6379/0"
 const SECURE_URL = "rediss://127.0.0.1:6379/0"

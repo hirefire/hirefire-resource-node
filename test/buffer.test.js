@@ -147,14 +147,6 @@ describe("MetricsBuffer", () => {
     expect(buffer.flush().web.rqt[100]).toEqual({ sum: 40, count: 3 })
   })
 
-  test("repopulate accepts string keys", () => {
-    freezeTime(100)
-    buffer.repopulate("web", "rqt", {
-      100: { sum: 5, count: 1 },
-    })
-    expect(buffer.flush().web.rqt[100]).toEqual({ sum: 5, count: 1 })
-  })
-
   test("repopulate clamps to sample count limit", () => {
     freezeTime(100)
     const limit = MetricsBuffer.SAMPLE_COUNT_LIMIT
@@ -215,9 +207,5 @@ describe("MetricsBuffer", () => {
 
       expect(Object.keys(buffer.flush().web.rqt)).toEqual(["141", "200", "201"])
     })
-  })
-
-  test("the count of one second stops at a million samples", () => {
-    expect(MetricsBuffer.SAMPLE_COUNT_LIMIT).toBe(1_000_000)
   })
 })

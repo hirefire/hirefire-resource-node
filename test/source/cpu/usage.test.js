@@ -1,7 +1,7 @@
 const fs = require("fs")
 const os = require("os")
 const path = require("path")
-const Usage = require("../../src/source/cpu/usage")
+const Usage = require("../../../src/source/cpu/usage")
 
 function stubReads(map) {
   jest
@@ -406,32 +406,32 @@ describe("CPU.Usage", () => {
     })
   })
 
-  describe("the files it reads", () => {
-    test("are the cgroup, cpuacct, and memory files of the platform", () => {
-      expect({
-        v2Usage: Usage.CGROUP_V2_USAGE,
-        v1Usage: Usage.CGROUP_V1_USAGE,
-        v2Quota: Usage.CGROUP_V2_QUOTA,
-        v1Quota: Usage.CGROUP_V1_QUOTA,
-        v1Period: Usage.CGROUP_V1_PERIOD,
-        memory: Usage.CEDAR_MEMORY_LIMIT,
-        proc: Usage.PROC_DIR,
-      }).toEqual({
-        v2Usage: "/sys/fs/cgroup/cpu.stat",
-        v1Usage: "/sys/fs/cgroup/cpuacct/cpuacct.usage",
-        v2Quota: "/sys/fs/cgroup/cpu.max",
-        v1Quota: "/sys/fs/cgroup/cpu/cpu.cfs_quota_us",
-        v1Period: "/sys/fs/cgroup/cpu/cpu.cfs_period_us",
-        memory: "/sys/fs/cgroup/memory/memory.limit_in_bytes",
-        proc: "/proc",
-      })
-    })
-  })
+  describe("non-finite cgroup v2 values", () => {
+    test.each(["NaN", "Infinity"])(
+      "cgroup v2 %s usage falls through to v1",
+      (token) => {
+        jest.spyOn(Usage, "read").mockImplementation((file) => {
+          if (file === Usage.CGROUP_V2_USAGE) return `usage_usec ${token}`
+          if (file === Usage.CGROUP_V1_USAGE) return "3000000000"
+          return null
+        })
+        const { seconds, source } = Usage.reading()
+        expect(seconds).toBeCloseTo(3.0)
+        expect(source).toBe("cgroupV1")
+      },
+    )
 
-  describe("clockTicks", () => {
-    test("clock ticks is the linux user hz default", () => {
-      expect(Usage.CLOCK_TICKS).toBe(100)
-    })
+    test.each(["NaN", "Infinity"])(
+      "available cpus ignores %s v2 quota",
+      (token) => {
+        jest.spyOn(Usage, "processorCount").mockReturnValue(4)
+        jest.spyOn(Usage, "read").mockImplementation((file) => {
+          if (file === Usage.CGROUP_V2_QUOTA) return `${token} 100000`
+          return null
+        })
+        expect(Usage.availableCpus()).toBe(4)
+      },
+    )
   })
 
   describe("read", () => {

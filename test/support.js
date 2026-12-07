@@ -92,9 +92,9 @@ async function resetState() {
 }
 
 const testPath = expect.getState().testPath ?? ""
-const skipGlobalReset =
-  /[\\/]test[\\/]macro[\\/]/.test(testPath) &&
-  !/-plan\.test\.js$/.test(testPath)
+const skipGlobalReset = /[\\/]test[\\/]macro[\\/](?!helpers[\\/])/.test(
+  testPath,
+)
 
 async function closeOpenHandles() {
   const dispatcher = HireFire.configuration._dispatcher

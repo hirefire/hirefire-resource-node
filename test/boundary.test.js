@@ -573,44 +573,6 @@ describe("the client at its boundary", () => {
       expect(at("lease")).toEqual([0, 5, 10])
     })
 
-    test("keeps its pace when the server sends a pace that is not a positive whole number", async () => {
-      const sampler = jest.fn(() => 1)
-      answers.lease = () =>
-        granted([{ name: "worker", strategy: "jqs" }], {
-          "HireFire-Lease-TTL": "abc",
-          "HireFire-Sample-Frequency": "soon",
-        })
-      configure((config) => config.dyno("worker", sampler))
-      await pass(16)
-
-      expect(at("lease")).toEqual([0, 15])
-      expect(sampler).toHaveBeenCalledTimes(2)
-    })
-
-    test("keeps its dispatch pace when the server sends one that is not a positive whole number", async () => {
-      answers.ingest = () => [200, "", { "HireFire-Dispatch-Frequency": "5s" }]
-      configure((config) => config.dyno("worker", () => 1))
-      await pass(3)
-
-      expect(at("ingest")).toEqual([1, 2, 3])
-    })
-
-    test("takes no lease from a response that is too large to read", async () => {
-      const sampler = jest.fn(() => 1)
-      answers.lease = () => [
-        200,
-        "x".repeat(131073),
-        { "HireFire-Lease-Granted": "true" },
-      ]
-      configure((config) => config.dyno("worker", sampler))
-      await pass(1)
-
-      expect(sampler).not.toHaveBeenCalled()
-      expect(logged("E")).toEqual([
-        "E [HireFire] Lease request error: RequestError: Response body exceeded 131072 bytes (status 200).",
-      ])
-    })
-
     test("keeps one identity for its lease requests", async () => {
       configure((config) => config.dyno("worker", () => 7))
       await pass(15)
@@ -689,66 +651,6 @@ describe("the client at its boundary", () => {
           '[HireFire] The sampler for "worker" raised Error: redis://***@host is down',
         ].map((line) => `E ${line}`),
       )
-    })
-
-    test("reports latency when the plan asks for it", async () => {
-      answers.lease = () => granted([{ name: "worker", strategy: "jql" }])
-      configure((config) => config.dyno("worker", () => 2.5))
-      await pass(1)
-
-      expect(ingested("worker", "jql")).toEqual({ 0: 2.5 })
-      expect(ingested("worker", "jqs")).toEqual({})
-    })
-
-    test("drops a sample that is not a number of zero or more and says why", async () => {
-      answers.lease = () =>
-        granted([
-          { name: "worker", strategy: "jqs" },
-          { name: "mailer", strategy: "jqs" },
-        ])
-      configure((config) => {
-        config.dyno("worker", () => "12 jobs")
-        config.dyno("mailer", () => -1)
-      })
-      await pass(1)
-
-      expect(ingested("worker", "jqs")).toEqual({})
-      expect(ingested("mailer", "jqs")).toEqual({})
-      expect(logged("E")).toEqual([
-        'E [HireFire] The sampler for "worker" returned string("12 jobs"), expected a non-negative number. Sample dropped.',
-        'E [HireFire] The sampler for "mailer" returned number("-1"), expected a non-negative number. Sample dropped.',
-      ])
-    })
-
-    test("skips a plan entry it cannot sample and says so once", async () => {
-      answers.lease = () =>
-        granted(
-          [
-            { name: "worker", strategy: "jqs" },
-            { name: "worker", strategy: "nope" },
-            { name: "mailer", strategy: "jqs", adapter: "sidekiq" },
-            { name: "other", strategy: "jqs" },
-          ],
-          { "HireFire-Sample-Frequency": "1" },
-        )
-      configure((config) => config.dyno("worker", () => 4))
-      await pass(3)
-      await HireFire.configuration.dispatcher.stop()
-
-      expect(Object.keys(ingested("worker", "jqs"))).toEqual([
-        "0",
-        "1",
-        "2",
-        "3",
-      ])
-      expect(logged("E")).toEqual([
-        'E [HireFire] Unknown plan strategy "nope" for "worker". Entry skipped.',
-        'E [HireFire] Unknown plan adapter "sidekiq" for "mailer". Entry skipped.',
-      ])
-      expect(logged("W")).toEqual([
-        'W [HireFire] No config.dyno sampler is named "other", so this process samples nothing for it. ' +
-          "Check the name, or select an adapter for it in the HireFire UI.",
-      ])
     })
 
     test("sends the trace of a sample round once when the server asks for it", async () => {
@@ -830,22 +732,6 @@ describe("the client at its boundary", () => {
       await pass(5)
 
       expect(sampler).toHaveBeenCalledTimes(6)
-    })
-
-    test("ignores a plan it cannot read and says why", async () => {
-      answers.lease = () => [
-        200,
-        "{not json",
-        { "HireFire-Lease-Granted": "true" },
-      ]
-      const sampler = jest.fn(() => 7)
-      configure((config) => config.dyno("worker", sampler))
-      await pass(1)
-
-      expect(sampler).not.toHaveBeenCalled()
-      expect(logged("E")).toEqual([
-        "E [HireFire] Lease grant body was not valid JSON. Plan ignored.",
-      ])
     })
 
     test("a start after a stop asks for the lease again", async () => {

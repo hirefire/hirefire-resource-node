@@ -1,7 +1,7 @@
-const { freezeTime } = require("./support")
-const CPU = require("../src/source/cpu")
-const Usage = require("../src/source/cpu/usage")
-const MetricsBuffer = require("../src/buffer")
+const { freezeTime } = require("../support")
+const CPU = require("../../src/source/cpu")
+const Usage = require("../../src/source/cpu/usage")
+const MetricsBuffer = require("../../src/buffer")
 
 describe("CPU", () => {
   let configuration
@@ -248,45 +248,5 @@ describe("CPU", () => {
     collector.sample()
 
     expect(configuration.buffer.flush().clock.cpu).toEqual({ 1002: 50.0 })
-  })
-
-  test("cgroup v2 nan usage falls through", () => {
-    jest.spyOn(Usage, "read").mockImplementation((path) => {
-      if (path === Usage.CGROUP_V2_USAGE) return "usage_usec NaN"
-      if (path === Usage.CGROUP_V1_USAGE) return "3000000000"
-      return null
-    })
-    const { seconds, source } = Usage.reading()
-    expect(seconds).toBeCloseTo(3.0)
-    expect(source).toBe("cgroupV1")
-  })
-
-  test("cgroup v2 infinity usage falls through", () => {
-    jest.spyOn(Usage, "read").mockImplementation((path) => {
-      if (path === Usage.CGROUP_V2_USAGE) return "usage_usec Infinity"
-      if (path === Usage.CGROUP_V1_USAGE) return "3000000000"
-      return null
-    })
-    const { seconds, source } = Usage.reading()
-    expect(seconds).toBeCloseTo(3.0)
-    expect(source).toBe("cgroupV1")
-  })
-
-  test("available cpus ignores nan v2 quota", () => {
-    jest.spyOn(Usage, "processorCount").mockReturnValue(4)
-    jest.spyOn(Usage, "read").mockImplementation((path) => {
-      if (path === Usage.CGROUP_V2_QUOTA) return "NaN 100000"
-      return null
-    })
-    expect(Usage.availableCpus()).toBe(4)
-  })
-
-  test("available cpus ignores infinity v2 quota", () => {
-    jest.spyOn(Usage, "processorCount").mockReturnValue(4)
-    jest.spyOn(Usage, "read").mockImplementation((path) => {
-      if (path === Usage.CGROUP_V2_QUOTA) return "Infinity 100000"
-      return null
-    })
-    expect(Usage.availableCpus()).toBe(4)
   })
 })

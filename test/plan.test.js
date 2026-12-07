@@ -1,6 +1,5 @@
-const { capture, planAdapter } = require("../support")
-const HireFire = require("../../src")
-const Plan = require("../../src/plan")
+const { planAdapter } = require("./support")
+const Plan = require("../src/plan")
 
 describe("Plan", () => {
   function replaceAdapters(adapters) {

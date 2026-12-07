@@ -1,19 +1,10 @@
+const { capture } = require("./support")
 const HireFire = require("../src")
 const Once = require("../src/once")
 
 describe("Once", () => {
   let lines
   let once
-
-  function capture() {
-    const captured = []
-    HireFire.configuration.logger = {
-      info: (message) => captured.push(["info", message]),
-      warn: (message) => captured.push(["warn", message]),
-      error: (message) => captured.push(["error", message]),
-    }
-    return captured
-  }
 
   beforeEach(() => {
     lines = capture()

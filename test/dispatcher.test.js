@@ -1,6 +1,6 @@
 const { AsyncLocalStorage } = require("node:async_hooks")
-const Dispatcher = require("../../src/dispatcher")
-const Session = require("../../src/dispatcher/session")
+const Dispatcher = require("../src/dispatcher")
+const Session = require("../src/dispatcher/session")
 
 describe("Dispatcher", () => {
   afterEach(() => {

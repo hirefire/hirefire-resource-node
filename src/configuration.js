@@ -1,6 +1,6 @@
 const HTTP = require("./source/http")
-const JobQueue = require("./source/jobQueue")
-const JobQueues = require("./source/jobQueues")
+const JobQueue = require("./source/job_queue")
+const JobQueues = require("./source/job_queues")
 const CPU = require("./source/cpu")
 const MetricsBuffer = require("./buffer")
 const { presence, turnedOff } = require("./utility")

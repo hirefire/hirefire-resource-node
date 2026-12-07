@@ -30,7 +30,10 @@ function matchesPrefix(file, prefix) {
 }
 
 test("every test/macro test.js is claimed by an integrations test prefix", () => {
-  const files = walkTests(path.join(root, "test", "macro"), "test/macro")
+  const files = walkTests(
+    path.join(root, "test", "macro"),
+    "test/macro",
+  ).filter((file) => !file.startsWith("test/macro/helpers/"))
   const prefixes = integrationPrefixes()
   const orphans = files.filter(
     (file) => !prefixes.some((prefix) => matchesPrefix(file, prefix)),
