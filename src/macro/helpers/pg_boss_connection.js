@@ -4,8 +4,12 @@ const { presence } = require("../../utility")
 const DEFAULT_URL = "postgres://postgres:postgres@127.0.0.1:5432/postgres"
 
 function resolve(options) {
-  if (options.connection != null && options.connection !== "") {
-    return options.connection
+  const given =
+    typeof options.connection === "string"
+      ? presence(options.connection)
+      : options.connection
+  if (given != null) {
+    return given
   }
   return (
     presence(process.env.HIREFIRE_PG_BOSS_URL) ??

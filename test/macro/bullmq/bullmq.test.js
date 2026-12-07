@@ -696,11 +696,12 @@ describe("BullMQ", () => {
     ).toBe(1)
   })
 
-  test("an all-queues sample finds a queue by its wait list when its meta hash is gone", async () => {
+  test("all-queues and named samples find a queue by its wait list when all meta hashes are gone", async () => {
     await defaultQueue.add("liveJob", {})
-    await redis.del("bull:default:meta")
+    await redis.del("bull:default:meta", "bull:mailer:meta")
 
     expect(await jobQueueSize({ connection: redisURL })).toBe(1)
+    expect(await jobQueueSize("default", { connection: redisURL })).toBe(1)
   })
 
   test("an all-queues sample finds a queue that BullMQ created and that holds no job", async () => {

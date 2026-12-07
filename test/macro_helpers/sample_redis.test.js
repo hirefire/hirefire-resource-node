@@ -583,9 +583,26 @@ describe("the Redis sample helper", () => {
     })
   })
 
-  test("a walk without queues samples nothing and gives zero", async () => {
+  test("a walk without queues skips the pipeline and gives zero", async () => {
+    IORedis.mockImplementationOnce(() => {
+      const made = client()
+      made.pipeline = jest.fn(() => {
+        throw new Error("pipeline should not run")
+      })
+      return made
+    })
+
     await expect(waiting([{ connection: URL }])).resolves.toBe(0)
-    expect(clients[0].commands).toEqual([])
+    expect(clients[0].pipeline).not.toHaveBeenCalled()
+  })
+
+  test("a whitespace-only connection string falls back to environment URLs", async () => {
+    process.env.REDIS_URL = "redis://env-redis:6379/1"
+    await expect(waiting(["default", { connection: "   " }])).resolves.toBe(0)
+    expect(IORedis).toHaveBeenCalledWith(
+      "redis://env-redis:6379/1",
+      expect.any(Object),
+    )
   })
 
   describe("in a sample round", () => {

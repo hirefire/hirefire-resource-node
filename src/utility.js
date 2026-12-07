@@ -44,9 +44,7 @@ function normalizeQueues(queues, { allowEmpty }) {
   if (allowEmpty) {
     return []
   }
-  throw new MissingQueueError(
-    "No queue was specified. Please specify at least one queue.",
-  )
+  throw new MissingQueueError()
 }
 
 module.exports = { unpack, presence, turnedOff, normalizeQueues }

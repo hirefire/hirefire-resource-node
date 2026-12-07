@@ -816,6 +816,44 @@ describeIfPg("pg-boss connection lifecycle", () => {
       expect(options).not.toHaveProperty("ssl")
     })
 
+    test("whitespace-only PGSSLMODE does not disable the Heroku SSL default", async () => {
+      process.env.DYNO = "worker.1"
+      process.env.PGSSLMODE = "   "
+      const options = await poolOptions({ connection: "postgres://host/jobs" })
+      expect(options.ssl).toEqual({ rejectUnauthorized: false })
+    })
+
+    test("whitespace-only connection falls back to environment URL", async () => {
+      process.env.DATABASE_URL = "postgres://env-pg/jobs"
+      const options = await poolOptions({ connection: "   " })
+      expect(options.connectionString).toBe("postgres://env-pg/jobs")
+    })
+
+    test("columnsCache evicts oldest entries beyond 256 ephemeral queryables", async () => {
+      const first = {
+        query: jest
+          .fn()
+          .mockResolvedValueOnce({ rows: [] })
+          .mockResolvedValueOnce({ rows: [{ job_queue_size: "1" }] })
+          .mockResolvedValueOnce({ rows: [] })
+          .mockResolvedValueOnce({ rows: [{ job_queue_size: "1" }] }),
+      }
+      await expect(jobQueueSize({ pool: first })).resolves.toBe(1)
+
+      for (let i = 0; i < 256; i++) {
+        const wrapper = {
+          query: jest
+            .fn()
+            .mockResolvedValueOnce({ rows: [] })
+            .mockResolvedValueOnce({ rows: [{ job_queue_size: "0" }] }),
+        }
+        await expect(jobQueueSize({ pool: wrapper })).resolves.toBe(0)
+      }
+
+      await expect(jobQueueSize({ pool: first })).resolves.toBe(1)
+      expect(first.query).toHaveBeenCalledTimes(4)
+    })
+
     test.each([
       ["postgres://host/jobs?sslmode=require"],
       ["postgres://host/jobs?application_name=app&sslmode=disable"],

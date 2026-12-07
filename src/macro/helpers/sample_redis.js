@@ -35,22 +35,30 @@ async function sample(args, states, commands, count, { absent } = {}) {
 
   try {
     const queues = named.length > 0 ? named : await discover(redis, states)
+    if (queues.length === 0) {
+      if (absent) throw absent(named)
+      return 0
+    }
+
+    const checkAbsent = Boolean(absent && named.length > 0)
     const pipeline = redis.pipeline()
     for (const queue of queues) {
-      if (absent) pipeline.exists(`bull:${queue}:meta`)
+      if (checkAbsent) {
+        pipeline.exists(...states.map((state) => `bull:${queue}:${state}`))
+      }
       commands(pipeline, `bull:${queue}:`)
     }
 
     const replies = (await pipeline.exec()).map(reply)
     const width = replies.length / queues.length
     let total = 0
-    let found = false
+    let found = !checkAbsent
     queues.forEach((_queue, index) => {
       const own = replies.slice(index * width, (index + 1) * width)
-      if (absent) found = Number(own.shift()) > 0 || found
+      if (checkAbsent) found = Number(own.shift()) > 0 || found
       total += count(own)
     })
-    if (absent && !found) throw absent(named)
+    if (!found) throw absent(named)
     return Math.max(0, total)
   } catch (error) {
     const why = refused && refused !== error ? reason(refused) : ""
@@ -70,8 +78,10 @@ function activity(pipeline, key) {
 }
 
 function resolve(connection) {
+  const given =
+    typeof connection === "string" ? presence(connection) : connection
   return (
-    connection ||
+    given ||
     presence(process.env.REDIS_TLS_URL) ||
     presence(process.env.REDIS_URL) ||
     presence(process.env.REDISTOGO_URL) ||

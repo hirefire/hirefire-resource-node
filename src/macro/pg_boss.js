@@ -15,6 +15,7 @@ const SAMPLE_POOL_OPTIONS = {
 const COLUMNS = ["blocked", "expire_in", "expire_seconds", "heartbeat_seconds"]
 const PAUSED_ON = "queue.paused_on"
 const COLUMNS_TTL = 60
+const COLUMNS_CACHE_LIMIT = 256
 
 const columnsCache = new Map()
 const connectionIdMap = new WeakMap()
@@ -25,14 +26,7 @@ async function jobQueueSize(...args) {
   return withConnection(args, async (client, queues, schema, columns) => {
     const { waiting, orphaned, active } = conditions(columns, schema)
     const counted = either(waiting, skipWorking ? orphaned : active)
-    const sql = `
-      SELECT COUNT(*)::bigint AS job_queue_size
-      FROM ${schema}.job
-      WHERE ${buildWhere(counted, queues)}
-    `
-    const values = queues.length ? [queues] : []
-    const { rows } = await client.query(sql, values)
-    return Number(rows[0].job_queue_size) || 0
+    return queryCount(client, schema, counted, queues, "job_queue_size")
   })
 }
 
@@ -53,16 +47,26 @@ async function jobQueueLatency(...args) {
 }
 
 async function jobQueueWorking(...args) {
-  return withConnection(args, async (client, queues, schema, columns) => {
-    const sql = `
-      SELECT COUNT(*)::bigint AS job_queue_working
-      FROM ${schema}.job
-      WHERE ${buildWhere(conditions(columns, schema).running, queues)}
-    `
-    const values = queues.length ? [queues] : []
-    const { rows } = await client.query(sql, values)
-    return Number(rows[0].job_queue_working) || 0
-  })
+  return withConnection(args, async (client, queues, schema, columns) =>
+    queryCount(
+      client,
+      schema,
+      conditions(columns, schema).running,
+      queues,
+      "job_queue_working",
+    ),
+  )
+}
+
+async function queryCount(client, schema, condition, queues, alias) {
+  const sql = `
+    SELECT COUNT(*)::bigint AS ${alias}
+    FROM ${schema}.job
+    WHERE ${buildWhere(condition, queues)}
+  `
+  const values = queues.length ? [queues] : []
+  const { rows } = await client.query(sql, values)
+  return Number(rows[0][alias]) || 0
 }
 
 async function withConnection(args, fn) {
@@ -122,7 +126,7 @@ function resolveSchema(options) {
 function herokuSslDefault(connectionString) {
   const applies =
     presence(process.env.DYNO) &&
-    !process.env.PGSSLMODE &&
+    !presence(process.env.PGSSLMODE) &&
     !URL_SSL_RE.test(connectionString)
   return applies ? { ssl: { rejectUnauthorized: false } } : {}
 }
@@ -215,6 +219,9 @@ async function jobColumns(client, schema, connection) {
       row.table_name === "queue" ? `queue.${row.column_name}` : row.column_name,
     ),
   )
+  if (columnsCache.size >= COLUMNS_CACHE_LIMIT && !columnsCache.has(key)) {
+    columnsCache.delete(columnsCache.keys().next().value)
+  }
   columnsCache.set(key, { columns, until: Date.now() + COLUMNS_TTL * 1000 })
   return columns
 }
