@@ -73,7 +73,7 @@ class Sampler {
           `[HireFire] No config.dyno sampler is named ${quote(
             entry.name,
           )}, so this process samples nothing for it. Check the name, ` +
-          "or select an adapter for it in the HireFire UI.",
+          "or select a Worker Library for it in the HireFire UI.",
       )
     }
   }
@@ -86,9 +86,9 @@ class Sampler {
         "plan_override",
         entry.name,
         () =>
-          `[HireFire] A HireFire UI adapter is configured for ${name}, so ` +
+          `[HireFire] A Worker Library is configured for ${name} in the HireFire UI, so ` +
           `config.dyno(${name}) with a local sampler is ignored. You can ` +
-          "remove that local configuration. The UI adapter is used instead.",
+          "remove that local configuration. The Worker Library is used instead.",
       )
     }
     const source = entry.source()
