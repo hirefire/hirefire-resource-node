@@ -5,11 +5,11 @@ const {
   jobQueueLatency,
   jobQueueSize,
   jobQueueWorking,
-} = require("../../src/macro/pg_boss")
-const Plan = require("../../src/plan")
-const Sampler = require("../../src/sampler")
-const Configuration = require("../../src/configuration")
-const { expectIntegerCount, expectLatencyNumber } = require("./numericTypes")
+} = require("../../../src/macro/pg_boss")
+const Plan = require("../../../src/plan")
+const Sampler = require("../../../src/sampler")
+const Configuration = require("../../../src/configuration")
+const { expectIntegerCount, expectLatencyNumber } = require("../numeric_types")
 
 const SCHEMA = "hf_pg_boss_test"
 const postgresURL =

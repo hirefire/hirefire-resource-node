@@ -9,7 +9,7 @@ const {
   jobQueueSize,
   jobQueueLatency,
   jobQueueWorking,
-} = require("../../src/macro/pg_boss")
+} = require("../../../src/macro/pg_boss")
 
 const COLUMNS = ["blocked", "expire_in", "expire_seconds", "heartbeat_seconds"]
 const REAL_TIMERS = [

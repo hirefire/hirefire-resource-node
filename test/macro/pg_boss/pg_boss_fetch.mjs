@@ -5,7 +5,7 @@ const PgBoss = pgBossModule.PgBoss || pgBossModule.default || pgBossModule
 const [url, schema, queue] = process.argv.slice(2)
 if (!url || !schema || !queue) {
   console.error(
-    "usage: node test/macro/pg_boss_fetch.mjs <url> <schema> <queue>",
+    "usage: node test/macro/pg_boss/pg_boss_fetch.mjs <url> <schema> <queue>",
   )
   process.exit(2)
 }

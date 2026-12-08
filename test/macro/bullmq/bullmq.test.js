@@ -10,7 +10,7 @@ const sampleRound = require("../../../src/sample_round")
 const Sampler = require("../../../src/sampler")
 const Configuration = require("../../../src/configuration")
 const IORedis = require("ioredis")
-const { expectIntegerCount } = require("../numericTypes")
+const { expectIntegerCount } = require("../numeric_types")
 
 const redisPort = Number(process.env.REDIS_PORT || "6379")
 const redisURL = `redis://127.0.0.1:${redisPort}/0`

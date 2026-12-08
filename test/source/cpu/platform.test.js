@@ -39,12 +39,7 @@ const RENDER_CPU_COUNT_STRINGS = [
 ]
 
 function fixture(relativePath) {
-  const body = fs.readFileSync(path.join(FIXTURE_ROOT, relativePath), "utf8")
-  return body
-    .split("\n")
-    .filter((line) => !line.startsWith("#"))
-    .join("\n")
-    .trim()
+  return fs.readFileSync(path.join(FIXTURE_ROOT, relativePath), "utf8").trim()
 }
 
 function closedWorld({

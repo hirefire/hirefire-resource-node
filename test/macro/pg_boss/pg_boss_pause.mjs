@@ -10,7 +10,7 @@ if (
   !["pause", "resume", "send", "fetch"].includes(action)
 ) {
   console.error(
-    "usage: node test/macro/pg_boss_pause.mjs <url> <schema> <queue> pause|resume|send|fetch",
+    "usage: node test/macro/pg_boss/pg_boss_pause.mjs <url> <schema> <queue> pause|resume|send|fetch",
   )
   process.exit(2)
 }
