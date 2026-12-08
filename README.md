@@ -103,11 +103,11 @@ Requires [Docker](https://www.docker.com/), [mise](https://mise.jdx.dev/), and `
 
 A release is a tag on `master`, and Continuous Integration builds, checks, and publishes the package. A release candidate takes the same steps with a prerelease version.
 
-1. Update the version with `npm version <patch|minor|major> --no-git-tag-version`, which writes `package.json` and `package-lock.json`. For a release candidate, set it explicitly (for example `npm version 2.0.0-rc.1 --no-git-tag-version`). `npm version prerelease --preid=rc` from `2.0.0` yields `2.0.1-rc.0`, not `2.0.0-rc.1`.
+1. Update the version with `npm version <patch|minor|major> --no-git-tag-version`, which writes `package.json` and `package-lock.json`. For a release candidate, set it explicitly (e.g. `npm version 2.0.0-rc.1 --no-git-tag-version`). `npm version prerelease --preid=rc` from `2.0.0` yields `2.0.1-rc.0`, not `2.0.0-rc.1`.
 2. If `package.json` dependencies changed, refresh `package-lock.json` with `npm install`.
 3. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` (the exact version and today's date, e.g. `## [2.0.0-rc.1] - 2026-12-10`) and add a fresh empty `## [Unreleased]` above it. After a release candidate, move what `## [Unreleased]` gained into the section of the candidate and rename that heading, so that one section holds every change of the release.
-4. Commit changes with `git commit`.
-5. On `master`, create a `git tag` matching the new version (e.g., `v2.0.0` or `v2.0.0-rc.1`). The publish job requires the tag to point at the tip of `origin/master`, so land nothing on `master` until the job has finished.
+4. Commit the changes on a branch, push it, and merge a pull request into `master`.
+5. On `master`, create a `git tag` matching the new version (e.g. `v2.0.0` or `v2.0.0-rc.1`). The publish job requires the tag to point at the tip of `origin/master`, so land nothing on `master` until the job has finished.
 6. Push the new git tag. Continuous Integration will handle the distribution process. Prerelease versions publish to the `rc` dist-tag, not `latest`.
 
 ## License

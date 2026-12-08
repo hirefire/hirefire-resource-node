@@ -113,7 +113,6 @@
     "test": "bin/matrix",
     "test:core": "bin/run-cell core",
     "check": "prettier --check . && tsc -p test/types/tsconfig.json && tsd && attw --pack . --ignore-rules named-exports",
-    "types:test": "tsd",
     "format": "prettier --write .",
     "coverage": "bin/coverage"
   },
@@ -136,7 +135,7 @@
     "bull": ">=4",
     "bullmq": ">=4",
     "ioredis": ">=4",
-    "next": "*",
+    "next": ">=15.5",
     "pg": ">=8",
     "pg-boss": ">=10"
   },

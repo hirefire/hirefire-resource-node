@@ -40,8 +40,8 @@ up() {
     } > .env
   fi
 
-  echo "Redis -> 127.0.0.1:${redis_port}"
-  echo "Postgres -> 127.0.0.1:${postgres_port}"
+  echo "Redis      -> 127.0.0.1:${redis_port}"
+  echo "PostgreSQL -> 127.0.0.1:${postgres_port}"
 }
 
 down() {
