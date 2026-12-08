@@ -4,7 +4,6 @@ const {
   MissingSamplerError,
   DuplicateDynoError,
   SampleIncompleteError,
-  jobQueueLatencyUnsupported,
 } = require("../src/errors")
 const Configuration = require("../src/configuration")
 
@@ -62,14 +61,5 @@ describe("errors", () => {
       DuplicateDynoError,
     )
     expect(() => configuration.dyno("mailer")).toThrow(MissingSamplerError)
-  })
-
-  test("jobQueueLatencyUnsupported throws the typed error", () => {
-    expect(() => jobQueueLatencyUnsupported("Bull")).toThrow(
-      JobQueueLatencyUnsupportedError,
-    )
-    expect(() => jobQueueLatencyUnsupported("Bull")).toThrow(
-      "Bull currently does not support job queue latency measurements.",
-    )
   })
 })

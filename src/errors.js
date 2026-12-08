@@ -35,15 +35,10 @@ class SampleIncompleteError extends Error {
   }
 }
 
-function jobQueueLatencyUnsupported(name) {
-  throw new JobQueueLatencyUnsupportedError(name)
-}
-
 module.exports = {
   MissingQueueError,
   JobQueueLatencyUnsupportedError,
   MissingSamplerError,
   DuplicateDynoError,
   SampleIncompleteError,
-  jobQueueLatencyUnsupported,
 }

@@ -1,14 +1,11 @@
-const {
-  JobQueueLatencyUnsupportedError,
-  jobQueueLatencyUnsupported,
-} = require("../errors")
+const { JobQueueLatencyUnsupportedError } = require("../errors")
 const { sample, activity } = require("./helpers/sample_redis")
 const { unpack } = require("../utility")
 
 const STATES = ["wait", "paused", "active", "delayed"]
 
 async function jobQueueLatency(...args) {
-  jobQueueLatencyUnsupported("Bull")
+  throw new JobQueueLatencyUnsupportedError("Bull")
 }
 
 async function jobQueueSize(...args) {

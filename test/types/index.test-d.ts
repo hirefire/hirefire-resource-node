@@ -34,6 +34,7 @@ expectType<typeof configuration>(
   }),
 )
 expectType<typeof configuration>(HireFire.boot())
+expectError(HireFire.configure(async () => {}))
 expectType<Promise<boolean>>(HireFire.reset())
 
 expectError(configuration.dyno())
@@ -60,8 +61,6 @@ expectType<typeof errors.MissingQueueError>(errors.MissingQueueError)
 expectType<typeof errors.JobQueueLatencyUnsupportedError>(
   errors.JobQueueLatencyUnsupportedError,
 )
-expectType<(name: string) => never>(errors.jobQueueLatencyUnsupported)
-expectType<never>(errors.jobQueueLatencyUnsupported("Bull"))
 expectType<errors.MissingQueueError>(new errors.MissingQueueError())
 expectType<errors.JobQueueLatencyUnsupportedError>(
   new errors.JobQueueLatencyUnsupportedError("BullMQ"),

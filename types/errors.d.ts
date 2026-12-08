@@ -13,4 +13,3 @@ export class DuplicateDynoError extends Error {
 export class SampleIncompleteError extends Error {
   constructor(message: string)
 }
-export function jobQueueLatencyUnsupported(name: string): never

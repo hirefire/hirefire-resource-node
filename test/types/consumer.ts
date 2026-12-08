@@ -22,7 +22,6 @@ void HireFire.reset()
 void Configuration.MAX_NAME_BYTES
 void Configuration.MissingSamplerError
 void Configuration.DuplicateDynoError
-void errors.jobQueueLatencyUnsupported
 void errors.MissingQueueError
 void errors.JobQueueLatencyUnsupportedError
 const strictKoa: (
