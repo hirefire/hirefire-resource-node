@@ -21,8 +21,11 @@ package="${1:-}"
 
 if [ "$package" = "core" ]; then
   shift
+  if [ "$#" -ge 2 ] && { [ "$1" = "" ] || [ "$1" = "null" ]; } && [ "$2" = "core" ]; then
+    shift 2
+  fi
   ignore="$(jq -r '[.integrations[] | select(.package != "core") | .test] | join("|")' test/matrix.json)"
-  exec npx --no-install jest --testPathIgnorePatterns "$ignore" "$@"
+  exec npx --no-install jest "$@" --testPathIgnorePatterns "$ignore"
 fi
 
 major="${2:-}"
