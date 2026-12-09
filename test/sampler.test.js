@@ -126,7 +126,7 @@ describe("Sampler", () => {
       '[HireFire] The sampler for "wor\\u2028ker" raised Error: down',
     ])
     expect(messages("warn")).toEqual([
-      '[HireFire] No config.dyno sampler is named "mai\\x85ler", so this process samples nothing for it. Check the name, or select an adapter for it in the HireFire UI.',
+      '[HireFire] No config.dyno sampler is named "mai\\x85ler", so this process samples nothing for it. Check the name, or select a Worker Library for it in the HireFire UI.',
     ])
   })
 
@@ -147,9 +147,9 @@ describe("Sampler", () => {
       '[HireFire] Plan sampler for "wor\\x85ker" raised TypeError: hook boom',
     ])
     expect(messages("warn")).toEqual([
-      '[HireFire] A HireFire UI adapter is configured for "mai\\x85ler", so config.dyno("mai\\x85ler") ' +
+      '[HireFire] A Worker Library is configured for "mai\\x85ler" in the HireFire UI, so config.dyno("mai\\x85ler") ' +
         "with a local sampler is ignored. You can remove that local configuration. " +
-        "The UI adapter is used instead.",
+        "The Worker Library is used instead.",
     ])
   })
 
@@ -401,7 +401,7 @@ describe("Sampler", () => {
       [
         "warn",
         '[HireFire] No config.dyno sampler is named "wroker", so this process samples nothing for it. ' +
-          "Check the name, or select an adapter for it in the HireFire UI.",
+          "Check the name, or select a Worker Library for it in the HireFire UI.",
       ],
     ])
     expect(recorded()).toEqual({ worker: { jql: 1 } })
@@ -565,9 +565,9 @@ describe("Sampler", () => {
     expect(lines).toEqual([
       [
         "warn",
-        '[HireFire] A HireFire UI adapter is configured for "worker", so config.dyno("worker") ' +
+        '[HireFire] A Worker Library is configured for "worker" in the HireFire UI, so config.dyno("worker") ' +
           "with a local sampler is ignored. You can remove that local configuration. " +
-          "The UI adapter is used instead.",
+          "The Worker Library is used instead.",
       ],
     ])
   })
