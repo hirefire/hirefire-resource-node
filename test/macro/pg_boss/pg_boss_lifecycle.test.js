@@ -1,33 +1,21 @@
-let pg
-try {
-  pg = require("pg")
-} catch {
-  pg = null
-}
-
+const pg = require("pg")
 const {
   jobQueueSize,
   jobQueueLatency,
   jobQueueWorking,
 } = require("../../../src/macro/pg_boss")
+const { withEnv } = require("../../support")
+const { useFakeClock } = require("../helpers")
 
 const COLUMNS = ["blocked", "expire_in", "expire_seconds", "heartbeat_seconds"]
-const REAL_TIMERS = [
-  "nextTick",
-  "setImmediate",
-  "clearImmediate",
-  "setInterval",
-  "clearInterval",
-  "setTimeout",
-  "clearTimeout",
-  "queueMicrotask",
-  "hrtime",
-  "performance",
-]
+const CLEAN_SSL_ENV = {
+  DYNO: undefined,
+  PGSSLMODE: undefined,
+  DATABASE_URL: undefined,
+  HIREFIRE_PG_BOSS_URL: undefined,
+}
 
-const describeIfPg = pg ? describe : describe.skip
-
-describeIfPg("pg-boss connection lifecycle", () => {
+describe("pg-boss connection lifecycle", () => {
   let end
   let query
   let on
@@ -47,7 +35,7 @@ describeIfPg("pg-boss connection lifecycle", () => {
 
   beforeEach(() => {
     clock += 120_000
-    jest.useFakeTimers({ now: clock, doNotFake: REAL_TIMERS })
+    useFakeClock(clock)
     end = jest.fn().mockResolvedValue(undefined)
     query = jest.fn()
     on = jest.fn()
@@ -60,8 +48,6 @@ describeIfPg("pg-boss connection lifecycle", () => {
 
   afterEach(() => {
     jest.useRealTimers()
-    poolSpy.mockRestore()
-    jest.clearAllMocks()
   })
 
   function mockEmptySize() {
@@ -79,7 +65,7 @@ describeIfPg("pg-boss connection lifecycle", () => {
   function whereClause(sql) {
     return sql
       .replace(/\s+/g, " ")
-      .split(" WHERE ")[1]
+      .split(/ FROM \S+\.job WHERE /)[1]
       .split(" ORDER BY ")[0]
       .trim()
   }
@@ -385,14 +371,6 @@ describeIfPg("pg-boss connection lifecycle", () => {
       schema: "pgboss",
     }
 
-    function jobWhere(sql) {
-      return sql
-        .replace(/\s+/g, " ")
-        .split(" FROM pgboss.job WHERE ")[1]
-        .split(" ORDER BY ")[0]
-        .trim()
-    }
-
     beforeEach(() => {
       query.mockResolvedValueOnce(columns("expire_seconds", "queue.paused_on"))
     })
@@ -412,7 +390,7 @@ describeIfPg("pg-boss connection lifecycle", () => {
 
       await jobQueueSize({ ...options, skipWorking: true })
 
-      expect(jobWhere(query.mock.calls[1][0])).toBe(
+      expect(whereClause(query.mock.calls[1][0])).toBe(
         `(${waiting}) OR ${orphaned}`,
       )
     })
@@ -422,7 +400,7 @@ describeIfPg("pg-boss connection lifecycle", () => {
 
       await jobQueueSize("email", options)
 
-      expect(jobWhere(query.mock.calls[1][0])).toBe(
+      expect(whereClause(query.mock.calls[1][0])).toBe(
         `((${waiting}) OR ${orphaned} OR (${running})) AND name = ANY($1::text[])`,
       )
     })
@@ -432,7 +410,7 @@ describeIfPg("pg-boss connection lifecycle", () => {
 
       await jobQueueWorking("email", options)
 
-      expect(jobWhere(query.mock.calls[1][0])).toBe(
+      expect(whereClause(query.mock.calls[1][0])).toBe(
         `(${running}) AND name = ANY($1::text[])`,
       )
     })
@@ -442,7 +420,7 @@ describeIfPg("pg-boss connection lifecycle", () => {
 
       await jobQueueLatency(options)
 
-      expect(jobWhere(query.mock.calls[1][0])).toBe(
+      expect(whereClause(query.mock.calls[1][0])).toBe(
         `(${waiting}) OR ${orphaned}`,
       )
     })
@@ -594,130 +572,136 @@ describeIfPg("pg-boss connection lifecycle", () => {
     expect(await reads(second)).toBe(1)
   })
 
-  test("HIREFIRE_PG_BOSS_URL wins over DATABASE_URL when both set", async () => {
-    const prevHirefire = process.env.HIREFIRE_PG_BOSS_URL
-    const prevDb = process.env.DATABASE_URL
-    process.env.HIREFIRE_PG_BOSS_URL = "postgres://hirefire-override/jobs"
-    process.env.DATABASE_URL = "postgres://database-url-fallback/jobs"
-    try {
-      mockEmptySize()
-      await expect(jobQueueSize()).resolves.toBe(0)
-      expect(poolSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          connectionString: "postgres://hirefire-override/jobs",
-        }),
-      )
-    } finally {
-      if (prevHirefire === undefined) delete process.env.HIREFIRE_PG_BOSS_URL
-      else process.env.HIREFIRE_PG_BOSS_URL = prevHirefire
-      if (prevDb === undefined) delete process.env.DATABASE_URL
-      else process.env.DATABASE_URL = prevDb
+  test("columnsCache evicts oldest entries beyond 256 ephemeral queryables", async () => {
+    const first = {
+      query: jest
+        .fn()
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [{ job_queue_size: "1" }] })
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [{ job_queue_size: "1" }] }),
     }
+    await expect(jobQueueSize({ pool: first })).resolves.toBe(1)
+
+    for (let i = 0; i < 256; i++) {
+      const wrapper = {
+        query: jest
+          .fn()
+          .mockResolvedValueOnce({ rows: [] })
+          .mockResolvedValueOnce({ rows: [{ job_queue_size: "0" }] }),
+      }
+      await expect(jobQueueSize({ pool: wrapper })).resolves.toBe(0)
+    }
+
+    await expect(jobQueueSize({ pool: first })).resolves.toBe(1)
+    expect(first.query).toHaveBeenCalledTimes(4)
+  })
+
+  test("HIREFIRE_PG_BOSS_URL wins over DATABASE_URL when both set", async () => {
+    await withEnv(
+      {
+        HIREFIRE_PG_BOSS_URL: "postgres://hirefire-override/jobs",
+        DATABASE_URL: "postgres://database-url-fallback/jobs",
+      },
+      async () => {
+        mockEmptySize()
+        await expect(jobQueueSize()).resolves.toBe(0)
+        expect(poolSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            connectionString: "postgres://hirefire-override/jobs",
+          }),
+        )
+      },
+    )
   })
 
   test("blank HIREFIRE_PG_BOSS_URL is ignored; DATABASE_URL is used", async () => {
-    const prevHirefire = process.env.HIREFIRE_PG_BOSS_URL
-    const prevDb = process.env.DATABASE_URL
-    process.env.HIREFIRE_PG_BOSS_URL = "   "
-    process.env.DATABASE_URL = "postgres://from-database-url/jobs"
-    try {
-      mockEmptySize()
-      await expect(jobQueueSize()).resolves.toBe(0)
-      expect(poolSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          connectionString: "postgres://from-database-url/jobs",
-        }),
-      )
-    } finally {
-      if (prevHirefire === undefined) delete process.env.HIREFIRE_PG_BOSS_URL
-      else process.env.HIREFIRE_PG_BOSS_URL = prevHirefire
-      if (prevDb === undefined) delete process.env.DATABASE_URL
-      else process.env.DATABASE_URL = prevDb
-    }
+    await withEnv(
+      {
+        HIREFIRE_PG_BOSS_URL: "   ",
+        DATABASE_URL: "postgres://from-database-url/jobs",
+      },
+      async () => {
+        mockEmptySize()
+        await expect(jobQueueSize()).resolves.toBe(0)
+        expect(poolSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            connectionString: "postgres://from-database-url/jobs",
+          }),
+        )
+      },
+    )
   })
 
   test("samples via DATABASE_URL when HIREFIRE_PG_BOSS_URL is unset", async () => {
-    const prevHirefire = process.env.HIREFIRE_PG_BOSS_URL
-    const prevDb = process.env.DATABASE_URL
-    delete process.env.HIREFIRE_PG_BOSS_URL
-    process.env.DATABASE_URL = "postgres://from-database-url/jobs"
-    try {
-      mockEmptySize()
-      await expect(jobQueueSize()).resolves.toBe(0)
-      expect(poolSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          connectionString: "postgres://from-database-url/jobs",
-        }),
-      )
-    } finally {
-      if (prevHirefire === undefined) delete process.env.HIREFIRE_PG_BOSS_URL
-      else process.env.HIREFIRE_PG_BOSS_URL = prevHirefire
-      if (prevDb === undefined) delete process.env.DATABASE_URL
-      else process.env.DATABASE_URL = prevDb
-    }
+    await withEnv(
+      {
+        HIREFIRE_PG_BOSS_URL: undefined,
+        DATABASE_URL: "postgres://from-database-url/jobs",
+      },
+      async () => {
+        mockEmptySize()
+        await expect(jobQueueSize()).resolves.toBe(0)
+        expect(poolSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            connectionString: "postgres://from-database-url/jobs",
+          }),
+        )
+      },
+    )
   })
 
   test("default localhost URL when HIREFIRE_PG_BOSS_URL and DATABASE_URL are unset", async () => {
-    const prevHirefire = process.env.HIREFIRE_PG_BOSS_URL
-    const prevDb = process.env.DATABASE_URL
-    delete process.env.HIREFIRE_PG_BOSS_URL
-    delete process.env.DATABASE_URL
-    try {
-      mockEmptySize()
-      await expect(jobQueueSize()).resolves.toBe(0)
-      expect(poolSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          connectionString:
-            "postgres://postgres:postgres@127.0.0.1:5432/postgres",
-        }),
-      )
-    } finally {
-      if (prevHirefire === undefined) delete process.env.HIREFIRE_PG_BOSS_URL
-      else process.env.HIREFIRE_PG_BOSS_URL = prevHirefire
-      if (prevDb === undefined) delete process.env.DATABASE_URL
-      else process.env.DATABASE_URL = prevDb
-    }
+    await withEnv(
+      {
+        HIREFIRE_PG_BOSS_URL: undefined,
+        DATABASE_URL: undefined,
+      },
+      async () => {
+        mockEmptySize()
+        await expect(jobQueueSize()).resolves.toBe(0)
+        expect(poolSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            connectionString:
+              "postgres://postgres:postgres@127.0.0.1:5432/postgres",
+          }),
+        )
+      },
+    )
   })
 
-  test("blank options.connection falls through to env ladder", async () => {
-    const prevHirefire = process.env.HIREFIRE_PG_BOSS_URL
-    const prevDb = process.env.DATABASE_URL
-    process.env.HIREFIRE_PG_BOSS_URL = "postgres://from-env-after-blank/jobs"
-    delete process.env.DATABASE_URL
-    try {
-      mockEmptySize()
-      await expect(jobQueueSize({ connection: "" })).resolves.toBe(0)
-      expect(poolSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          connectionString: "postgres://from-env-after-blank/jobs",
-        }),
+  test.each(["", "   "])(
+    "blank options.connection %j falls through to env ladder",
+    async (connection) => {
+      await withEnv(
+        {
+          HIREFIRE_PG_BOSS_URL: "postgres://from-env-after-blank/jobs",
+          DATABASE_URL: undefined,
+        },
+        async () => {
+          mockEmptySize()
+          await expect(jobQueueSize({ connection })).resolves.toBe(0)
+          expect(poolSpy).toHaveBeenCalledWith(
+            expect.objectContaining({
+              connectionString: "postgres://from-env-after-blank/jobs",
+            }),
+          )
+        },
       )
-    } finally {
-      if (prevHirefire === undefined) delete process.env.HIREFIRE_PG_BOSS_URL
-      else process.env.HIREFIRE_PG_BOSS_URL = prevHirefire
-      if (prevDb === undefined) delete process.env.DATABASE_URL
-      else process.env.DATABASE_URL = prevDb
-    }
-  })
+    },
+  )
 
   test("schema env is lowercased when options.schema is omitted", async () => {
-    const prevSchema = process.env.HIREFIRE_PG_BOSS_SCHEMA
-    process.env.HIREFIRE_PG_BOSS_SCHEMA = "Custom_Schema"
-    try {
+    await withEnv({ HIREFIRE_PG_BOSS_SCHEMA: "Custom_Schema" }, async () => {
       mockEmptySize()
       await jobQueueSize({ connection: "postgres://localhost/jobs" })
       expect(query.mock.calls[0][1]).toEqual(["custom_schema", COLUMNS])
       expect(query.mock.calls[1][0]).toMatch(/FROM custom_schema\.job/)
-    } finally {
-      if (prevSchema === undefined) delete process.env.HIREFIRE_PG_BOSS_SCHEMA
-      else process.env.HIREFIRE_PG_BOSS_SCHEMA = prevSchema
-    }
+    })
   })
 
   test("options.schema wins over HIREFIRE_PG_BOSS_SCHEMA", async () => {
-    const prevSchema = process.env.HIREFIRE_PG_BOSS_SCHEMA
-    process.env.HIREFIRE_PG_BOSS_SCHEMA = "from_env"
-    try {
+    await withEnv({ HIREFIRE_PG_BOSS_SCHEMA: "from_env" }, async () => {
       mockEmptySize()
       await jobQueueSize({
         connection: "postgres://localhost/jobs",
@@ -725,74 +709,58 @@ describeIfPg("pg-boss connection lifecycle", () => {
       })
       expect(query.mock.calls[0][1]).toEqual(["from_options", COLUMNS])
       expect(query.mock.calls[1][0]).toMatch(/FROM from_options\.job/)
-    } finally {
-      if (prevSchema === undefined) delete process.env.HIREFIRE_PG_BOSS_SCHEMA
-      else process.env.HIREFIRE_PG_BOSS_SCHEMA = prevSchema
-    }
+    })
   })
 
   test("default schema is pgboss when unset", async () => {
-    const prevSchema = process.env.HIREFIRE_PG_BOSS_SCHEMA
-    delete process.env.HIREFIRE_PG_BOSS_SCHEMA
-    try {
+    await withEnv({ HIREFIRE_PG_BOSS_SCHEMA: undefined }, async () => {
       mockEmptySize()
       await jobQueueSize({ connection: "postgres://localhost/jobs" })
       expect(query.mock.calls[0][1]).toEqual(["pgboss", COLUMNS])
       expect(query.mock.calls[1][0]).toMatch(/FROM pgboss\.job/)
-    } finally {
-      if (prevSchema === undefined) delete process.env.HIREFIRE_PG_BOSS_SCHEMA
-      else process.env.HIREFIRE_PG_BOSS_SCHEMA = prevSchema
-    }
+    })
   })
 
   describe("SSL on Heroku", () => {
-    const keys = ["DYNO", "PGSSLMODE", "DATABASE_URL", "HIREFIRE_PG_BOSS_URL"]
-    let saved
-
-    beforeEach(() => {
-      saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]))
-      for (const key of keys) delete process.env[key]
-    })
-
-    afterEach(() => {
-      for (const key of keys) {
-        if (saved[key] === undefined) delete process.env[key]
-        else process.env[key] = saved[key]
-      }
-    })
-
-    async function poolOptions(...args) {
-      mockEmptySize()
-      await jobQueueSize(...args)
-      return poolSpy.mock.calls[0][0]
+    async function poolOptions(args, env = {}) {
+      return withEnv({ ...CLEAN_SSL_ENV, ...env }, async () => {
+        mockEmptySize()
+        await jobQueueSize(...args)
+        return poolSpy.mock.calls[0][0]
+      })
     }
 
     test("a dyno connects over SSL without certificate verification", async () => {
-      process.env.DYNO = "worker.1"
-      const options = await poolOptions({ connection: "postgres://host/jobs" })
+      const options = await poolOptions(
+        [{ connection: "postgres://host/jobs" }],
+        { DYNO: "worker.1" },
+      )
       expect(options.ssl).toEqual({ rejectUnauthorized: false })
     })
 
     test("a dyno connects over SSL to a URL from the environment", async () => {
-      process.env.DYNO = "worker.1"
-      process.env.DATABASE_URL = "postgres://database-url/jobs"
-      const options = await poolOptions()
+      const options = await poolOptions([], {
+        DYNO: "worker.1",
+        DATABASE_URL: "postgres://database-url/jobs",
+      })
       expect(options.connectionString).toBe("postgres://database-url/jobs")
       expect(options.ssl).toEqual({ rejectUnauthorized: false })
     })
 
     test("no SSL option is set off Heroku", async () => {
-      const options = await poolOptions({ connection: "postgres://host/jobs" })
+      const options = await poolOptions([
+        { connection: "postgres://host/jobs" },
+      ])
       expect(options).not.toHaveProperty("ssl")
     })
 
     test.each([[""], [" "], [" \t"]])(
       "a blank DYNO %j sets no SSL option",
       async (dyno) => {
-        process.env.DYNO = dyno
-        const options = await poolOptions({
-          connection: "postgres://host/jobs",
-        })
+        const options = await poolOptions(
+          [{ connection: "postgres://host/jobs" }],
+          { DYNO: dyno },
+        )
         expect(options).not.toHaveProperty("ssl")
       },
     )
@@ -800,58 +768,33 @@ describeIfPg("pg-boss connection lifecycle", () => {
     test.each([[false], [true], [{ ca: "certificate" }]])(
       "connectionOptions.ssl %j wins on a dyno",
       async (ssl) => {
-        process.env.DYNO = "worker.1"
-        const options = await poolOptions({
-          connection: "postgres://host/jobs",
-          connectionOptions: { ssl },
-        })
+        const options = await poolOptions(
+          [
+            {
+              connection: "postgres://host/jobs",
+              connectionOptions: { ssl },
+            },
+          ],
+          { DYNO: "worker.1" },
+        )
         expect(options.ssl).toEqual(ssl)
       },
     )
 
     test("PGSSLMODE leaves the SSL setting to pg on a dyno", async () => {
-      process.env.DYNO = "worker.1"
-      process.env.PGSSLMODE = "disable"
-      const options = await poolOptions({ connection: "postgres://host/jobs" })
+      const options = await poolOptions(
+        [{ connection: "postgres://host/jobs" }],
+        { DYNO: "worker.1", PGSSLMODE: "disable" },
+      )
       expect(options).not.toHaveProperty("ssl")
     })
 
     test("whitespace-only PGSSLMODE does not disable the Heroku SSL default", async () => {
-      process.env.DYNO = "worker.1"
-      process.env.PGSSLMODE = "   "
-      const options = await poolOptions({ connection: "postgres://host/jobs" })
+      const options = await poolOptions(
+        [{ connection: "postgres://host/jobs" }],
+        { DYNO: "worker.1", PGSSLMODE: "   " },
+      )
       expect(options.ssl).toEqual({ rejectUnauthorized: false })
-    })
-
-    test("whitespace-only connection falls back to environment URL", async () => {
-      process.env.DATABASE_URL = "postgres://env-pg/jobs"
-      const options = await poolOptions({ connection: "   " })
-      expect(options.connectionString).toBe("postgres://env-pg/jobs")
-    })
-
-    test("columnsCache evicts oldest entries beyond 256 ephemeral queryables", async () => {
-      const first = {
-        query: jest
-          .fn()
-          .mockResolvedValueOnce({ rows: [] })
-          .mockResolvedValueOnce({ rows: [{ job_queue_size: "1" }] })
-          .mockResolvedValueOnce({ rows: [] })
-          .mockResolvedValueOnce({ rows: [{ job_queue_size: "1" }] }),
-      }
-      await expect(jobQueueSize({ pool: first })).resolves.toBe(1)
-
-      for (let i = 0; i < 256; i++) {
-        const wrapper = {
-          query: jest
-            .fn()
-            .mockResolvedValueOnce({ rows: [] })
-            .mockResolvedValueOnce({ rows: [{ job_queue_size: "0" }] }),
-        }
-        await expect(jobQueueSize({ pool: wrapper })).resolves.toBe(0)
-      }
-
-      await expect(jobQueueSize({ pool: first })).resolves.toBe(1)
-      expect(first.query).toHaveBeenCalledTimes(4)
     })
 
     test.each([
@@ -862,22 +805,24 @@ describeIfPg("pg-boss connection lifecycle", () => {
     ])(
       "an SSL parameter in %s leaves the setting to pg on a dyno",
       async (url) => {
-        process.env.DYNO = "worker.1"
-        const options = await poolOptions({ connection: url })
+        const options = await poolOptions([{ connection: url }], {
+          DYNO: "worker.1",
+        })
         expect(options).not.toHaveProperty("ssl")
       },
     )
 
     test("a borrowed pool is used as it is on a dyno", async () => {
-      process.env.DYNO = "worker.1"
-      const borrowed = {
-        query: jest
-          .fn()
-          .mockResolvedValueOnce({ rows: [] })
-          .mockResolvedValueOnce({ rows: [{ job_queue_size: "0" }] }),
-      }
-      await expect(jobQueueSize({ pool: borrowed })).resolves.toBe(0)
-      expect(poolSpy).not.toHaveBeenCalled()
+      await withEnv({ ...CLEAN_SSL_ENV, DYNO: "worker.1" }, async () => {
+        const borrowed = {
+          query: jest
+            .fn()
+            .mockResolvedValueOnce({ rows: [] })
+            .mockResolvedValueOnce({ rows: [{ job_queue_size: "0" }] }),
+        }
+        await expect(jobQueueSize({ pool: borrowed })).resolves.toBe(0)
+        expect(poolSpy).not.toHaveBeenCalled()
+      })
     })
   })
 })

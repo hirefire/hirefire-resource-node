@@ -1,6 +1,7 @@
 jest.mock("ioredis", () => jest.fn())
 
 const IORedis = require("ioredis")
+const { withEnv } = require("../../support")
 const { sample, activity } = require("../../../src/macro/helpers/sample_redis")
 const sampleRound = require("../../../src/sample_round")
 const { SampleIncompleteError } = require("../../../src/errors")
@@ -15,12 +16,12 @@ const LADDER = [
   "REDISCLOUD_URL",
   "OPENREDIS_URL",
 ]
+const CLEAR_LADDER = Object.fromEntries(LADDER.map((name) => [name, undefined]))
 
 describe("the Redis sample helper", () => {
   let clients
   let replies
   let pages
-  let saved
 
   function waiting(args, states = ["wait"]) {
     return sample(
@@ -61,21 +62,12 @@ describe("the Redis sample helper", () => {
     clients = []
     replies = null
     pages = []
-    saved = {}
-    for (const name of LADDER) {
-      saved[name] = process.env[name]
-      delete process.env[name]
-    }
     IORedis.mockImplementation((first) =>
       client(typeof first === "object" ? first : {}),
     )
   })
 
   afterEach(() => {
-    for (const name of LADDER) {
-      if (saved[name] === undefined) delete process.env[name]
-      else process.env[name] = saved[name]
-    }
     jest.resetAllMocks()
   })
 
@@ -178,31 +170,40 @@ describe("the Redis sample helper", () => {
   })
 
   test("without a connection the first variable of the ladder that is set is used", async () => {
-    await waiting(["default"])
-    expect(IORedis.mock.calls[0][0]).toBe("redis://localhost:6379/0")
-
-    for (const name of LADDER.slice(1).reverse()) {
-      process.env[name] = `redis://${name.toLowerCase()}:6379/0`
+    await withEnv(CLEAR_LADDER, async () => {
       await waiting(["default"])
-      expect(IORedis.mock.calls.at(-1)[0]).toBe(process.env[name])
-    }
+      expect(IORedis.mock.calls[0][0]).toBe("redis://localhost:6379/0")
 
-    await waiting(["default", { connection: URL }])
-    expect(IORedis.mock.calls.at(-1)[0]).toBe(URL)
+      for (const name of LADDER.slice(1).reverse()) {
+        process.env[name] = `redis://${name.toLowerCase()}:6379/0`
+        await waiting(["default"])
+        expect(IORedis.mock.calls.at(-1)[0]).toBe(process.env[name])
+      }
+
+      await waiting(["default", { connection: URL }])
+      expect(IORedis.mock.calls.at(-1)[0]).toBe(URL)
+    })
   })
 
   test("a variable of the ladder that is blank counts as not set", async () => {
-    process.env.REDIS_TLS_URL = " "
-    process.env.REDIS_URL = ""
-    process.env.REDISTOGO_URL = " redis://togo:6379/0 "
-    await waiting(["default"])
+    await withEnv(
+      {
+        ...CLEAR_LADDER,
+        REDIS_TLS_URL: " ",
+        REDIS_URL: "",
+        REDISTOGO_URL: " redis://togo:6379/0 ",
+      },
+      async () => {
+        await waiting(["default"])
 
-    expect(IORedis.mock.calls.at(-1)[0]).toBe("redis://togo:6379/0")
+        expect(IORedis.mock.calls.at(-1)[0]).toBe("redis://togo:6379/0")
 
-    process.env.REDISTOGO_URL = "\t"
-    await waiting(["default"])
+        process.env.REDISTOGO_URL = "\t"
+        await waiting(["default"])
 
-    expect(IORedis.mock.calls.at(-1)[0]).toBe("redis://localhost:6379/0")
+        expect(IORedis.mock.calls.at(-1)[0]).toBe("redis://localhost:6379/0")
+      },
+    )
   })
 
   describe("on a dyno", () => {
@@ -212,8 +213,10 @@ describe("the Redis sample helper", () => {
 
     test("a rediss URL connects without certificate verification", async () => {
       await waiting(["default", { connection: SECURE_URL }])
-      process.env.REDIS_URL = SECURE_URL
-      await waiting(["default"])
+      await withEnv(
+        { ...CLEAR_LADDER, DYNO: "worker.1", REDIS_URL: SECURE_URL },
+        () => waiting(["default"]),
+      )
 
       for (const [url, options] of IORedis.mock.calls) {
         expect(url).toBe(SECURE_URL)
@@ -597,11 +600,17 @@ describe("the Redis sample helper", () => {
   })
 
   test("a whitespace-only connection string falls back to environment URLs", async () => {
-    process.env.REDIS_URL = "redis://env-redis:6379/1"
-    await expect(waiting(["default", { connection: "   " }])).resolves.toBe(0)
-    expect(IORedis).toHaveBeenCalledWith(
-      "redis://env-redis:6379/1",
-      expect.any(Object),
+    await withEnv(
+      { ...CLEAR_LADDER, REDIS_URL: "redis://env-redis:6379/1" },
+      async () => {
+        await expect(waiting(["default", { connection: "   " }])).resolves.toBe(
+          0,
+        )
+        expect(IORedis).toHaveBeenCalledWith(
+          "redis://env-redis:6379/1",
+          expect.any(Object),
+        )
+      },
     )
   })
 

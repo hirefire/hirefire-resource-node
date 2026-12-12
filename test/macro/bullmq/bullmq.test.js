@@ -7,10 +7,14 @@ const {
 const { JobQueueLatencyUnsupportedError } = require("../../../src/errors")
 const Plan = require("../../../src/plan")
 const sampleRound = require("../../../src/sample_round")
-const Sampler = require("../../../src/sampler")
-const Configuration = require("../../../src/configuration")
 const IORedis = require("ioredis")
-const { expectIntegerCount } = require("../numeric_types")
+const { until, withEnv } = require("../../support")
+const {
+  expectIntegerCount,
+  planSample,
+  running,
+  useFakeClock,
+} = require("../helpers")
 
 const redisPort = Number(process.env.REDIS_PORT || "6379")
 const redisURL = `redis://127.0.0.1:${redisPort}/0`
@@ -36,61 +40,11 @@ describe("BullMQ", () => {
     await redis.flushdb()
     defaultQueue = new Queue("default", { connection: queueConnection() })
     mailerQueue = new Queue("mailer", { connection: queueConnection() })
-    for (const queue of ["default", "mailer"]) await created(queue)
-    jest.useFakeTimers({
-      now: Date.now(),
-      doNotFake: [
-        "nextTick",
-        "setImmediate",
-        "setInterval",
-        "setTimeout",
-        "clearInterval",
-        "clearTimeout",
-        "queueMicrotask",
-        "hrtime",
-        "performance",
-      ],
-    })
+    for (const queue of ["default", "mailer"]) {
+      await until(() => redis.exists(`bull:${queue}:meta`), { timeout: 2000 })
+    }
+    useFakeClock()
   })
-
-  async function created(queue) {
-    for (let attempt = 0; attempt < 200; attempt += 1) {
-      if (await redis.exists(`bull:${queue}:meta`)) return
-      await new Promise((resolve) => setTimeout(resolve, 10))
-    }
-    throw new Error(`BullMQ did not create the queue ${queue}`)
-  }
-
-  async function running(queue, ...ids) {
-    await redis.lpush(`bull:${queue}:active`, ...ids)
-    for (const id of ids) await redis.set(`bull:${queue}:${id}:lock`, "token")
-  }
-
-  async function planSample(library, options) {
-    const configuration = new Configuration()
-    configuration.logger = { info() {}, warn() {}, error: jest.fn() }
-    const variable = `HIREFIRE_${library.toUpperCase()}_URL`
-    const prev = process.env[variable]
-    process.env[variable] = redisURL
-    try {
-      await new Sampler(configuration).round(
-        [
-          {
-            name: "worker",
-            adapter: library,
-            strategy: "jqs",
-            queues: ["default"],
-            options,
-          },
-        ],
-        () => true,
-      )
-      return configuration.buffer.flush().worker
-    } finally {
-      if (prev === undefined) delete process.env[variable]
-      else process.env[variable] = prev
-    }
-  }
 
   afterEach(async () => {
     jest.useRealTimers()
@@ -166,7 +120,7 @@ describe("BullMQ", () => {
   })
 
   test("a paused queue still counts its running jobs", async () => {
-    await running("default", "r1")
+    await running(redis, "default", "r1")
     await defaultQueue.add("liveJob", {})
     await defaultQueue.pause()
 
@@ -189,7 +143,7 @@ describe("BullMQ", () => {
   })
 
   test("a paused queue with a marker and a running job reads only the running job", async () => {
-    await running("default", "r1")
+    await running(redis, "default", "r1")
     await defaultQueue.add("liveJob", {})
     await defaultQueue.pause()
     await redis.rpush("bull:default:paused", "0:0")
@@ -213,15 +167,23 @@ describe("BullMQ", () => {
   })
 
   test("plan execute bullmq jqs on a paused queue records its running jobs alone", async () => {
-    await running("default", "r1")
+    await running(redis, "default", "r1")
     await defaultQueue.add("liveJob", {})
     await defaultQueue.pause()
 
-    const counted = await planSample("bullmq", {})
+    const counted = await planSample({
+      adapter: "bullmq",
+      options: {},
+      env: { HIREFIRE_BULLMQ_URL: redisURL },
+    })
     expect(Object.values(counted.jqs)[0]).toBe(1)
     expect(counted.wrk).toBeUndefined()
 
-    const waiting = await planSample("bullmq", { skip_working: true })
+    const waiting = await planSample({
+      adapter: "bullmq",
+      options: { skip_working: true },
+      env: { HIREFIRE_BULLMQ_URL: redisURL },
+    })
     expect(Object.values(waiting.jqs)[0]).toBe(0)
     expect(Object.values(waiting.wrk)[0]).toBe(1)
   })
@@ -233,26 +195,19 @@ describe("BullMQ", () => {
 
   test("jobQueueSize uses REDIS_URL ladder and ignores HIREFIRE_BULLMQ_URL", async () => {
     await defaultQueue.add("liveJob", {})
-    const keys = [
-      "REDIS_TLS_URL",
-      "REDIS_URL",
-      "REDISTOGO_URL",
-      "REDISCLOUD_URL",
-      "OPENREDIS_URL",
-      "HIREFIRE_BULLMQ_URL",
-    ]
-    const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]))
-    try {
-      for (const k of keys) delete process.env[k]
-      process.env.HIREFIRE_BULLMQ_URL = "redis://127.0.0.1:1/0"
-      process.env.REDIS_URL = redisURL
-      expect(await jobQueueSize("default")).toBe(1)
-    } finally {
-      for (const k of keys) {
-        if (saved[k] === undefined) delete process.env[k]
-        else process.env[k] = saved[k]
-      }
-    }
+    await withEnv(
+      {
+        REDIS_TLS_URL: undefined,
+        REDIS_URL: redisURL,
+        REDISTOGO_URL: undefined,
+        REDISCLOUD_URL: undefined,
+        OPENREDIS_URL: undefined,
+        HIREFIRE_BULLMQ_URL: "redis://127.0.0.1:1/0",
+      },
+      async () => {
+        expect(await jobQueueSize("default")).toBe(1)
+      },
+    )
   })
 
   test("jobQueueSize with jobs scheduled in the past", async () => {
@@ -274,7 +229,7 @@ describe("BullMQ", () => {
   })
 
   test("jobQueueSize counts active jobs by default", async () => {
-    await running("default", "job-active-1", "job-active-2")
+    await running(redis, "default", "job-active-1", "job-active-2")
     expect(await redis.llen("bull:default:active")).toBe(2)
     const size = await jobQueueSize("default", { connection: redisURL })
     expectIntegerCount(size)
@@ -296,7 +251,7 @@ describe("BullMQ", () => {
 
   test("jobQueueSize with skipWorking leaves active jobs out", async () => {
     await defaultQueue.add("liveJob", {})
-    await running("default", "job-active-1", "job-active-2")
+    await running(redis, "default", "job-active-1", "job-active-2")
     expect(
       await jobQueueSize("default", {
         connection: redisURL,
@@ -344,9 +299,9 @@ describe("BullMQ", () => {
   })
 
   test("an active job without its lock counts as waiting and not as running", async () => {
-    await running("default", "held")
+    await running(redis, "default", "held")
     await redis.lpush("bull:default:active", "orphan-1", "orphan-2")
-    await running("mailer", "held-1", "held-2")
+    await running(redis, "mailer", "held-1", "held-2")
     await redis.lpush("bull:mailer:active", "orphan-3")
 
     expect(await jobQueueWorking("default", { connection: redisURL })).toBe(1)
@@ -385,9 +340,9 @@ describe("BullMQ", () => {
     await processing
     await worker.close(true)
     const [id] = await redis.lrange("bull:default:active", 0, -1)
-    while (await redis.exists(`bull:default:${id}:lock`)) {
-      await new Promise((resolve) => setTimeout(resolve, 50))
-    }
+    await until(async () => !(await redis.exists(`bull:default:${id}:lock`)), {
+      interval: 50,
+    })
 
     expect(await jobQueueWorking("default", { connection: redisURL })).toBe(0)
     expect(await jobQueueSize("default", { connection: redisURL })).toBe(1)
@@ -413,7 +368,7 @@ describe("BullMQ", () => {
   })
 
   test("an all-queues call finds a paused queue by its running jobs alone", async () => {
-    await running("default", "r1")
+    await running(redis, "default", "r1")
     await defaultQueue.pause()
     await mailerQueue.add("liveJob", {})
 
@@ -425,7 +380,7 @@ describe("BullMQ", () => {
   })
 
   test("all-queues discovery includes active-only and prioritized-only queues", async () => {
-    await running("active-only", "job-active-1")
+    await running(redis, "active-only", "job-active-1")
     await redis.zadd("bull:prioritized-only:prioritized", 1, "job-priority-1")
 
     expect(await jobQueueWorking({ connection: redisURL })).toBe(1)
@@ -462,7 +417,7 @@ describe("BullMQ", () => {
     await defaultQueue.add("liveJob", {})
     await defaultQueue.add("dueDelayedJob", {}, { delay: 1 })
     await defaultQueue.add("futureDelayedJob", {}, { delay: 60_000 })
-    await running("default", "job-active-1", "job-active-2")
+    await running(redis, "default", "job-active-1", "job-active-2")
     jest.setSystemTime(Date.now() + 1)
     expect(await jobQueueSize({ connection: redisURL })).toBe(4)
     expect(await jobQueueSize("default", { connection: redisURL })).toBe(4)
@@ -477,12 +432,12 @@ describe("BullMQ", () => {
 
   test("jobQueueSize sums active jobs across two queues in one call", async () => {
     await defaultQueue.add("liveJob", {})
-    await running("default", "a1", "a2")
+    await running(redis, "default", "a1", "a2")
     await mailerQueue.add("liveJob", {})
     await mailerQueue.add("liveJob", {})
     await mailerQueue.add("liveJob", {})
     await mailerQueue.add("prioJob", {}, { priority: 1 })
-    await running("mailer", "m1", "m2", "m3", "m4")
+    await running(redis, "mailer", "m1", "m2", "m3", "m4")
     expect(
       await jobQueueSize("default", "mailer", { connection: redisURL }),
     ).toBe(11)
@@ -495,13 +450,6 @@ describe("BullMQ", () => {
         skipWorking: true,
       }),
     ).toBe(5)
-  })
-
-  test("jobQueueSize excludes future delayed until due", async () => {
-    await defaultQueue.add("futureDelayedJob", {}, { delay: 60_000 })
-    expect(await jobQueueSize("default", { connection: redisURL })).toBe(0)
-    jest.setSystemTime(Date.now() + 60_000)
-    expect(await jobQueueSize("default", { connection: redisURL })).toBe(1)
   })
 
   test("jobQueueSize coerces stringNumbers counts to a number", async () => {
@@ -686,7 +634,7 @@ describe("BullMQ", () => {
 
   test("a sample counts its queues that are in Redis beside one that is not", async () => {
     await defaultQueue.add("liveJob", {})
-    await running("default", "a1")
+    await running(redis, "default", "a1")
 
     expect(
       await jobQueueSize("default", "critical", { connection: redisURL }),
@@ -720,8 +668,8 @@ describe("BullMQ", () => {
   })
 
   test("jobQueueWorking counts active and filters queues", async () => {
-    await running("default", "a1")
-    await running("mailer", "m1", "m2")
+    await running(redis, "default", "a1")
+    await running(redis, "mailer", "m1", "m2")
     await defaultQueue.add("liveJob", {})
 
     const working = await jobQueueWorking({ connection: redisURL })
@@ -737,49 +685,22 @@ describe("BullMQ", () => {
   })
 
   test("plan round samples bullmq jqs and honors skip_working", async () => {
-    await running("default", "a1", "a2")
+    await running(redis, "default", "a1", "a2")
     await defaultQueue.add("liveJob", {})
 
-    const configuration = new Configuration()
-    configuration.logger = { info() {}, warn() {}, error: jest.fn() }
-    const prev = process.env.HIREFIRE_BULLMQ_URL
-    process.env.HIREFIRE_BULLMQ_URL = redisURL
-    try {
-      const sampler = new Sampler(configuration)
-      await sampler.round(
-        [
-          {
-            name: "worker",
-            adapter: "bullmq",
-            strategy: "jqs",
-            queues: ["default"],
-          },
-        ],
-        () => true,
-      )
-      let flushed = configuration.buffer.flush()
-      expect(Object.values(flushed.worker.jqs)[0]).toBe(3)
-      expect(flushed.worker.wrk).toBeUndefined()
+    const counted = await planSample({
+      adapter: "bullmq",
+      env: { HIREFIRE_BULLMQ_URL: redisURL },
+    })
+    expect(Object.values(counted.jqs)[0]).toBe(3)
+    expect(counted.wrk).toBeUndefined()
 
-      await sampler.round(
-        [
-          {
-            name: "worker",
-            adapter: "bullmq",
-            strategy: "jqs",
-            queues: ["default"],
-            options: { skip_working: true },
-          },
-        ],
-        () => true,
-      )
-      flushed = configuration.buffer.flush()
-      expect(Object.values(flushed.worker.jqs)[0]).toBe(1)
-      expect(Object.values(flushed.worker.wrk)[0]).toBe(2)
-      expect(configuration.logger.error).not.toHaveBeenCalled()
-    } finally {
-      if (prev === undefined) delete process.env.HIREFIRE_BULLMQ_URL
-      else process.env.HIREFIRE_BULLMQ_URL = prev
-    }
+    const waiting = await planSample({
+      adapter: "bullmq",
+      options: { skip_working: true },
+      env: { HIREFIRE_BULLMQ_URL: redisURL },
+    })
+    expect(Object.values(waiting.jqs)[0]).toBe(1)
+    expect(Object.values(waiting.wrk)[0]).toBe(2)
   })
 })

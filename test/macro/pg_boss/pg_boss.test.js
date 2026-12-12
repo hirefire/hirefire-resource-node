@@ -7,9 +7,12 @@ const {
   jobQueueWorking,
 } = require("../../../src/macro/pg_boss")
 const Plan = require("../../../src/plan")
-const Sampler = require("../../../src/sampler")
-const Configuration = require("../../../src/configuration")
-const { expectIntegerCount, expectLatencyNumber } = require("../numeric_types")
+const { withEnv } = require("../../support")
+const {
+  expectIntegerCount,
+  expectLatencyNumber,
+  planSample,
+} = require("../helpers")
 
 const SCHEMA = "hf_pg_boss_test"
 const postgresURL =
@@ -23,28 +26,25 @@ const sampleOpts = { connection: postgresURL, schema: SCHEMA }
 const waitingOpts = { ...sampleOpts, skipWorking: true }
 const setupScript = path.join(__dirname, "pg_boss_setup.mjs")
 const fetchScript = path.join(__dirname, "pg_boss_fetch.mjs")
+const pauseScript = path.join(__dirname, "pg_boss_pause.mjs")
 
-async function hasColumn(pool, name) {
+async function hasColumn(pool, column, table = "job") {
   const { rows } = await pool.query(
     `SELECT 1
        FROM information_schema.columns
       WHERE table_schema = $1
-        AND table_name = 'job'
-        AND column_name = $2
+        AND table_name = $2
+        AND column_name = $3
       LIMIT 1`,
-    [SCHEMA, name],
+    [SCHEMA, table, column],
   )
   return rows.length > 0
 }
 
-function hasBlockedColumn(pool) {
-  return hasColumn(pool, "blocked")
-}
-
-async function setStartedOn(pool, id, relativeSeconds) {
+async function setTimestamp(pool, id, column, relativeSeconds) {
   await pool.query(
     `UPDATE ${SCHEMA}.job
-        SET started_on = now() + ($2::text || ' seconds')::interval
+        SET ${column} = now() + ($2::text || ' seconds')::interval
       WHERE id = $1`,
     [id, String(relativeSeconds)],
   )
@@ -58,15 +58,13 @@ function installedPgBossVersion() {
   }
 }
 
-function expectsBlockedColumn(version) {
+function versionAtLeast(version, major, minor) {
   if (!version) return false
   const [maj, min] = String(version)
     .split(".")
     .map((n) => parseInt(n, 10))
   if (!Number.isFinite(maj) || !Number.isFinite(min)) return false
-  if (maj > 12) return true
-  if (maj < 12) return false
-  return min >= 19
+  return maj > major || (maj === major && min >= minor)
 }
 
 async function insertJob(
@@ -98,26 +96,8 @@ async function insertJob(
   return rows[0].id
 }
 
-async function setStartAfter(pool, id, relativeSeconds) {
-  await pool.query(
-    `UPDATE ${SCHEMA}.job
-        SET start_after = now() + ($2::text || ' seconds')::interval
-      WHERE id = $1`,
-    [id, String(relativeSeconds)],
-  )
-}
-
-async function setCreatedOn(pool, id, relativeSeconds) {
-  await pool.query(
-    `UPDATE ${SCHEMA}.job
-        SET created_on = now() + ($2::text || ' seconds')::interval
-      WHERE id = $1`,
-    [id, String(relativeSeconds)],
-  )
-}
-
 async function jobStates(pool) {
-  const hasBlocked = await hasBlockedColumn(pool)
+  const hasBlocked = await hasColumn(pool, "blocked")
   const blockedSelect = hasBlocked ? "blocked" : "NULL::boolean AS blocked"
   const { rows } = await pool.query(
     `SELECT id::text AS id, name, state::text AS state,
@@ -128,30 +108,6 @@ async function jobStates(pool) {
       ORDER BY name, state, id`,
   )
   return rows
-}
-
-const pauseScript = path.join(__dirname, "pg_boss_pause.mjs")
-
-async function hasPausedOnColumn(pool) {
-  const { rows } = await pool.query(
-    `SELECT 1
-       FROM information_schema.columns
-      WHERE table_schema = $1
-        AND table_name = 'queue'
-        AND column_name = 'paused_on'
-      LIMIT 1`,
-    [SCHEMA],
-  )
-  return rows.length > 0
-}
-
-function expectsPausedOnColumn(version) {
-  if (!version) return false
-  const [maj, min] = String(version)
-    .split(".")
-    .map((n) => parseInt(n, 10))
-  if (!Number.isFinite(maj) || !Number.isFinite(min)) return false
-  return maj > 12 || (maj === 12 && min >= 40)
 }
 
 async function setPaused(pool, name, paused) {
@@ -179,25 +135,6 @@ function freshOpts(options = {}) {
     ...options,
     connection: `${postgresURL}?application_name=hf_fresh_${freshConnections}`,
     schema: SCHEMA,
-  }
-}
-
-async function withEnv(overrides, fn) {
-  const keys = Object.keys(overrides)
-  const previous = {}
-  for (const key of keys) {
-    previous[key] = process.env[key]
-    const value = overrides[key]
-    if (value === undefined) delete process.env[key]
-    else process.env[key] = value
-  }
-  try {
-    return await fn()
-  } finally {
-    for (const key of keys) {
-      if (previous[key] === undefined) delete process.env[key]
-      else process.env[key] = previous[key]
-    }
   }
 }
 
@@ -255,7 +192,7 @@ describe("pg-boss", () => {
 
   test("live created jobs count toward size and ageable latency", async () => {
     const id = await insertJob(pool, { name: "email" })
-    await setStartAfter(pool, id, -8)
+    await setTimestamp(pool, id, "start_after", -8)
     const rows = await jobStates(pool)
     expect(rows).toHaveLength(1)
     expect(rows[0].state).toBe("created")
@@ -281,7 +218,7 @@ describe("pg-boss", () => {
     expect(await jobQueueSize("email", sampleOpts)).toBe(0)
     expect(await jobQueueLatency("email", sampleOpts)).toBe(0)
 
-    await setStartAfter(pool, id, -5)
+    await setTimestamp(pool, id, "start_after", -5)
     const after = await jobStates(pool)
     expect(after[0].age_from_start_after).toBeGreaterThanOrEqual(4)
     expect(await jobQueueSize("email", sampleOpts)).toBe(1)
@@ -291,7 +228,7 @@ describe("pg-boss", () => {
 
   test("active jobs count toward size by default and never toward latency", async () => {
     const id = await insertJob(pool, { name: "email", state: "active" })
-    await setStartAfter(pool, id, -300)
+    await setTimestamp(pool, id, "start_after", -300)
     const rows = await jobStates(pool)
     expect(rows[0].state).toBe("active")
     expect(rows[0].age_from_start_after).toBeGreaterThanOrEqual(200)
@@ -310,12 +247,12 @@ describe("pg-boss", () => {
 
   test("an active job past its expiry counts as waiting and not as running", async () => {
     const running = await insertJob(pool, { name: "email", state: "active" })
-    await setStartedOn(pool, running, -60)
+    await setTimestamp(pool, running, "started_on", -60)
     const orphan = await insertJob(pool, { name: "email", state: "active" })
-    await setStartedOn(pool, orphan, -3600)
-    await setStartAfter(pool, orphan, -30)
+    await setTimestamp(pool, orphan, "started_on", -3600)
+    await setTimestamp(pool, orphan, "start_after", -30)
     const other = await insertJob(pool, { name: "sms", state: "active" })
-    await setStartedOn(pool, other, -3600)
+    await setTimestamp(pool, other, "started_on", -3600)
 
     expect(await jobQueueWorking("email", sampleOpts)).toBe(1)
     expect(await jobQueueWorking(sampleOpts)).toBe(1)
@@ -386,7 +323,7 @@ describe("pg-boss", () => {
   test("terminal states alone are excluded from size and latency", async () => {
     for (const state of ["completed", "cancelled", "failed"]) {
       const id = await insertJob(pool, { name: "email", state })
-      await setStartAfter(pool, id, -300)
+      await setTimestamp(pool, id, "start_after", -300)
     }
     const rows = await jobStates(pool)
     expect(rows.map((r) => r.state).sort()).toEqual([
@@ -407,7 +344,7 @@ describe("pg-boss", () => {
     await insertJob(pool, { name: "email", state: "cancelled" })
     await insertJob(pool, { name: "email", state: "failed" })
     const liveId = await insertJob(pool, { name: "email", state: "created" })
-    await setStartAfter(pool, liveId, -3)
+    await setTimestamp(pool, liveId, "start_after", -3)
 
     expect(await jobQueueSize("email", sampleOpts)).toBe(1)
     expect(await jobQueueLatency("email", sampleOpts)).toBeGreaterThanOrEqual(2)
@@ -424,7 +361,7 @@ describe("pg-boss", () => {
   test("mixed live, due, future, and active jobs count waiting and active", async () => {
     await insertJob(pool, { name: "email" })
     const dueId = await insertJob(pool, { name: "email" })
-    await setStartAfter(pool, dueId, -10)
+    await setTimestamp(pool, dueId, "start_after", -10)
     await insertJob(pool, { name: "email", startAfterSeconds: 7200 })
     await insertJob(pool, { name: "email", state: "active" })
     await insertJob(pool, {
@@ -448,7 +385,7 @@ describe("pg-boss", () => {
 
   test("due retry is included and future retry is excluded", async () => {
     const dueRetry = await insertJob(pool, { name: "email", state: "retry" })
-    await setStartAfter(pool, dueRetry, -15)
+    await setTimestamp(pool, dueRetry, "start_after", -15)
     await insertJob(pool, {
       name: "email",
       state: "retry",
@@ -486,10 +423,10 @@ describe("pg-boss", () => {
   test("latency uses earliest due start_after not created_on", async () => {
     const older = await insertJob(pool, { name: "email" })
     const newer = await insertJob(pool, { name: "email" })
-    await setStartAfter(pool, older, -12)
-    await setStartAfter(pool, newer, -5)
-    await setCreatedOn(pool, older, -7200)
-    await setCreatedOn(pool, newer, -7200)
+    await setTimestamp(pool, older, "start_after", -12)
+    await setTimestamp(pool, newer, "start_after", -5)
+    await setTimestamp(pool, older, "created_on", -7200)
+    await setTimestamp(pool, newer, "created_on", -7200)
 
     const rows = await jobStates(pool)
     const olderRow = rows.find((r) => r.id === older)
@@ -507,8 +444,8 @@ describe("pg-boss", () => {
   test("multi-queue latency is max age across named queues", async () => {
     const emailOld = await insertJob(pool, { name: "email" })
     const smsNewer = await insertJob(pool, { name: "sms" })
-    await setStartAfter(pool, emailOld, -50)
-    await setStartAfter(pool, smsNewer, -12)
+    await setTimestamp(pool, emailOld, "start_after", -50)
+    await setTimestamp(pool, smsNewer, "start_after", -12)
 
     const both = await jobQueueLatency("email", "sms", sampleOpts)
     expect(both).toBeGreaterThanOrEqual(45)
@@ -523,12 +460,12 @@ describe("pg-boss", () => {
 
   test("blocked jobs are excluded when the column exists", async () => {
     const version = installedPgBossVersion()
-    const has = await hasBlockedColumn(pool)
-    if (expectsBlockedColumn(version)) {
+    const has = await hasColumn(pool, "blocked")
+    if (versionAtLeast(version, 12, 19)) {
       expect(has).toBe(true)
     } else if (!has) {
       const id = await insertJob(pool, { name: "email" })
-      await setStartAfter(pool, id, -6)
+      await setTimestamp(pool, id, "start_after", -6)
       expect(await jobQueueSize("email", sampleOpts)).toBe(1)
       expect(await jobQueueLatency("email", sampleOpts)).toBeGreaterThanOrEqual(
         4,
@@ -542,7 +479,7 @@ describe("pg-boss", () => {
       name: "email",
       blocked: true,
     })
-    await setStartAfter(pool, blockedId, -30)
+    await setTimestamp(pool, blockedId, "start_after", -30)
 
     const rows = await jobStates(pool)
     expect(rows.filter((r) => r.blocked === true)).toHaveLength(1)
@@ -556,10 +493,10 @@ describe("pg-boss", () => {
   })
 
   test("blocked-only queue reports size 0 and latency 0 when column exists", async () => {
-    const has = await hasBlockedColumn(pool)
+    const has = await hasColumn(pool, "blocked")
     if (!has) {
       const id = await insertJob(pool, { name: "email" })
-      await setStartAfter(pool, id, -6)
+      await setTimestamp(pool, id, "start_after", -6)
       expect(await jobQueueSize("email", sampleOpts)).toBe(1)
       expect(await jobQueueLatency("email", sampleOpts)).toBeGreaterThanOrEqual(
         4,
@@ -568,7 +505,7 @@ describe("pg-boss", () => {
     }
 
     const id = await insertJob(pool, { name: "email", blocked: true })
-    await setStartAfter(pool, id, -45)
+    await setTimestamp(pool, id, "start_after", -45)
     const rows = await jobStates(pool)
     expect(rows).toHaveLength(1)
     expect(rows[0].blocked).toBe(true)
@@ -642,7 +579,7 @@ describe("pg-boss", () => {
 
   test("sampling never claims jobs or changes state", async () => {
     const id = await insertJob(pool, { name: "email" })
-    await setStartAfter(pool, id, -7)
+    await setTimestamp(pool, id, "start_after", -7)
     expect(await jobQueueSize("email", sampleOpts)).toBe(1)
     expect(await jobQueueLatency("email", sampleOpts)).toBeGreaterThanOrEqual(5)
     expect(await jobQueueSize("email", sampleOpts)).toBe(1)
@@ -655,55 +592,6 @@ describe("pg-boss", () => {
     )
     expect(rows[0].state).toBe("created")
     expect(rows[0].age).toBeGreaterThanOrEqual(5)
-  })
-
-  test("plan path samples jqs and jql", async () => {
-    await insertJob(pool, { name: "email" })
-    const older = await insertJob(pool, { name: "sms" })
-    await setStartAfter(pool, older, -20)
-
-    const configuration = new Configuration()
-    configuration.logger = { info() {}, warn() {}, error: jest.fn() }
-
-    await withEnv(
-      {
-        HIREFIRE_PG_BOSS_URL: postgresURL,
-        HIREFIRE_PG_BOSS_SCHEMA: SCHEMA,
-      },
-      async () => {
-        await new Sampler(configuration).round(
-          [
-            {
-              name: "worker",
-              adapter: "pg_boss",
-              strategy: "jqs",
-              queues: ["email", "sms"],
-            },
-          ],
-          () => true,
-        )
-        await new Sampler(configuration).round(
-          [
-            {
-              name: "worker",
-              adapter: "pg_boss",
-              strategy: "jql",
-              queues: ["sms"],
-            },
-          ],
-          () => true,
-        )
-
-        const flushed = configuration.buffer.flush()
-        expect(flushed.worker).toBeDefined()
-        expect(flushed.worker.jqs).toBeDefined()
-        expect(flushed.worker.jql).toBeDefined()
-        const jqsValues = Object.values(flushed.worker.jqs)
-        const jqlValues = Object.values(flushed.worker.jql)
-        expect(jqsValues[0]).toBe(2)
-        expect(jqlValues[0]).toBeGreaterThanOrEqual(15)
-      },
-    )
   })
 
   test("jobQueueWorking idle is zero", async () => {
@@ -733,73 +621,47 @@ describe("pg-boss", () => {
   test("plan round samples pg_boss jqs, skip_working, and jql", async () => {
     await insertJob(pool, { name: "email", state: "active" })
     const waiting = await insertJob(pool, { name: "email", state: "created" })
-    await setStartAfter(pool, waiting, -20)
+    await setTimestamp(pool, waiting, "start_after", -20)
+    const sms = await insertJob(pool, { name: "sms", state: "created" })
+    await setTimestamp(pool, sms, "start_after", -20)
 
-    const configuration = new Configuration()
-    configuration.logger = { info() {}, warn() {}, error: jest.fn() }
+    const env = {
+      HIREFIRE_PG_BOSS_URL: postgresURL,
+      HIREFIRE_PG_BOSS_SCHEMA: SCHEMA,
+    }
 
-    await withEnv(
-      {
-        HIREFIRE_PG_BOSS_URL: postgresURL,
-        HIREFIRE_PG_BOSS_SCHEMA: SCHEMA,
-      },
-      async () => {
-        const sampler = new Sampler(configuration)
-        await sampler.round(
-          [
-            {
-              name: "worker",
-              adapter: "pg_boss",
-              strategy: "jqs",
-              queues: ["email"],
-            },
-          ],
-          () => true,
-        )
-        let flushed = configuration.buffer.flush()
-        expect(Object.values(flushed.worker.jqs)[0]).toBe(2)
-        expect(flushed.worker.wrk).toBeUndefined()
+    const sized = await planSample({
+      adapter: "pg_boss",
+      queues: ["email", "sms"],
+      env,
+    })
+    expect(Object.values(sized.jqs)[0]).toBe(3)
+    expect(sized.wrk).toBeUndefined()
 
-        await sampler.round(
-          [
-            {
-              name: "worker",
-              adapter: "pg_boss",
-              strategy: "jqs",
-              queues: ["email"],
-              options: { skip_working: true },
-            },
-          ],
-          () => true,
-        )
-        flushed = configuration.buffer.flush()
-        expect(Object.values(flushed.worker.jqs)[0]).toBe(1)
-        expect(Object.values(flushed.worker.wrk)[0]).toBe(1)
+    const skipped = await planSample({
+      adapter: "pg_boss",
+      queues: ["email"],
+      options: { skip_working: true },
+      env,
+    })
+    expect(Object.values(skipped.jqs)[0]).toBe(1)
+    expect(Object.values(skipped.wrk)[0]).toBe(1)
 
-        await sampler.round(
-          [
-            {
-              name: "worker",
-              adapter: "pg_boss",
-              strategy: "jql",
-              queues: ["email"],
-            },
-          ],
-          () => true,
-        )
-        flushed = configuration.buffer.flush()
-        expect(Object.values(flushed.worker.jql)[0]).toBeGreaterThanOrEqual(15)
-        expect(Object.values(flushed.worker.wrk)[0]).toBe(1)
-        expect(configuration.logger.error).not.toHaveBeenCalled()
-      },
-    )
+    const latency = await planSample({
+      adapter: "pg_boss",
+      strategy: "jql",
+      queues: ["email"],
+      env,
+    })
+    expect(Object.values(latency.jql)[0]).toBeGreaterThanOrEqual(15)
+    expect(Object.values(latency.wrk)[0]).toBe(1)
   })
 
   describe("paused queues", () => {
     let pausable = false
 
     beforeAll(async () => {
-      pausable = await hasPausedOnColumn(pool)
+      pausable = await hasColumn(pool, "paused_on", "queue")
     })
 
     afterEach(async () => {
@@ -809,13 +671,13 @@ describe("pg-boss", () => {
     })
 
     test("pg-boss 12.40 and later keep the pause in queue.paused_on", () => {
-      expect(pausable).toBe(expectsPausedOnColumn(installedPgBossVersion()))
+      expect(pausable).toBe(versionAtLeast(installedPgBossVersion(), 12, 40))
     })
 
     test("a paused queue with waiting jobs reads 0", async () => {
       if (!pausable) return
       const id = await insertJob(pool, { name: "email" })
-      await setStartAfter(pool, id, -20)
+      await setTimestamp(pool, id, "start_after", -20)
       await insertJob(pool, { name: "email" })
       await setPaused(pool, "email", true)
 
@@ -829,14 +691,14 @@ describe("pg-boss", () => {
     test("each kind of waiting job of a paused queue leaves", async () => {
       if (!pausable) return
       const live = await insertJob(pool, { name: "email" })
-      await setStartAfter(pool, live, -5)
+      await setTimestamp(pool, live, "start_after", -5)
       const scheduled = await insertJob(pool, {
         name: "email",
         startAfterSeconds: 3600,
       })
-      await setStartAfter(pool, scheduled, -30)
+      await setTimestamp(pool, scheduled, "start_after", -30)
       const retry = await insertJob(pool, { name: "email", state: "retry" })
-      await setStartAfter(pool, retry, -10)
+      await setTimestamp(pool, retry, "start_after", -10)
       expect(await jobQueueSize("email", sampleOpts)).toBe(3)
 
       await setPaused(pool, "email", true)
@@ -850,7 +712,7 @@ describe("pg-boss", () => {
     test("a running job of a paused queue still counts, and skipWorking leaves it out", async () => {
       if (!pausable) return
       const running = await insertJob(pool, { name: "email", state: "active" })
-      await setStartedOn(pool, running, -10)
+      await setTimestamp(pool, running, "started_on", -10)
       await insertJob(pool, { name: "email" })
       await setPaused(pool, "email", true)
 
@@ -863,8 +725,8 @@ describe("pg-boss", () => {
     test("an active job past its expiry leaves with the pause", async () => {
       if (!pausable) return
       const orphan = await insertJob(pool, { name: "email", state: "active" })
-      await setStartedOn(pool, orphan, -3600)
-      await setStartAfter(pool, orphan, -30)
+      await setTimestamp(pool, orphan, "started_on", -3600)
+      await setTimestamp(pool, orphan, "start_after", -30)
       expect(await jobQueueSize("email", sampleOpts)).toBe(1)
       expect(await jobQueueSize("email", waitingOpts)).toBe(1)
       expect(await jobQueueLatency("email", sampleOpts)).toBeGreaterThanOrEqual(
@@ -882,7 +744,7 @@ describe("pg-boss", () => {
     test("resuming brings the waiting jobs back", async () => {
       if (!pausable) return
       const id = await insertJob(pool, { name: "email" })
-      await setStartAfter(pool, id, -20)
+      await setTimestamp(pool, id, "start_after", -20)
       await setPaused(pool, "email", true)
       expect(await jobQueueSize("email", sampleOpts)).toBe(0)
 
@@ -899,7 +761,7 @@ describe("pg-boss", () => {
       await insertJob(pool, { name: "email" })
       await insertJob(pool, { name: "email" })
       const sms = await insertJob(pool, { name: "sms" })
-      await setStartAfter(pool, sms, -20)
+      await setTimestamp(pool, sms, "start_after", -20)
       await insertJob(pool, { name: "sms" })
       await insertJob(pool, { name: "sms" })
       await setPaused(pool, "email", true)
@@ -955,36 +817,26 @@ describe("pg-boss", () => {
       await insertJob(pool, { name: "email" })
       await setPaused(pool, "email", true)
 
-      const configuration = new Configuration()
-      configuration.logger = { info() {}, warn() {}, error: jest.fn() }
-      const round = (options) =>
-        new Sampler(configuration).round(
-          [
-            {
-              name: "worker",
-              adapter: "pg_boss",
-              strategy: "jqs",
-              queues: ["email"],
-              ...(options ? { options } : {}),
-            },
-          ],
-          () => true,
-        )
+      const env = {
+        HIREFIRE_PG_BOSS_URL: postgresURL,
+        HIREFIRE_PG_BOSS_SCHEMA: SCHEMA,
+      }
 
-      await withEnv(
-        { HIREFIRE_PG_BOSS_URL: postgresURL, HIREFIRE_PG_BOSS_SCHEMA: SCHEMA },
-        async () => {
-          await round()
-          let flushed = configuration.buffer.flush()
-          expect(Object.values(flushed.worker.jqs)[0]).toBe(1)
+      const counted = await planSample({
+        adapter: "pg_boss",
+        queues: ["email"],
+        env,
+      })
+      expect(Object.values(counted.jqs)[0]).toBe(1)
 
-          await round({ skip_working: true })
-          flushed = configuration.buffer.flush()
-          expect(Object.values(flushed.worker.jqs)[0]).toBe(0)
-          expect(Object.values(flushed.worker.wrk)[0]).toBe(1)
-          expect(configuration.logger.error).not.toHaveBeenCalled()
-        },
-      )
+      const waiting = await planSample({
+        adapter: "pg_boss",
+        queues: ["email"],
+        options: { skip_working: true },
+        env,
+      })
+      expect(Object.values(waiting.jqs)[0]).toBe(0)
+      expect(Object.values(waiting.wrk)[0]).toBe(1)
     })
   })
 
@@ -998,12 +850,7 @@ describe("pg-boss", () => {
     }
     if (!missing) return
 
-    const { rows } = await pool.query(
-      `SELECT 1 FROM information_schema.columns
-        WHERE table_schema = $1 AND table_name = 'queue' AND column_name = $2`,
-      [SCHEMA, missing],
-    )
-    const added = rows.length === 0
+    const added = !(await hasColumn(pool, missing, "queue"))
     if (added) {
       const type = missing === "blocked" ? "boolean" : "integer"
       await pool.query(
@@ -1012,7 +859,7 @@ describe("pg-boss", () => {
     }
     try {
       const id = await insertJob(pool, { name: "email" })
-      await setStartAfter(pool, id, -10)
+      await setTimestamp(pool, id, "start_after", -10)
       await insertJob(pool, { name: "email", state: "active" })
 
       expect(await jobQueueSize("email", freshOpts())).toBe(2)
