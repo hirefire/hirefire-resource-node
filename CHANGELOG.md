@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Job metrics are pushed to HireFire instead of being read from an HTTP poll of the app.
 - Worker libraries configured in the HireFire UI are sampled automatically without a `config.dyno` sampler in the app.
-- CPU activity is sampled automatically on supported platforms when the process is identified, and HTTP request counts (Requests Per Minute) are collected alongside Request Queue Time.
+- CPU activity is sampled automatically on supported platforms when the process is identified, and HTTP request counts are collected alongside Request Queue Time.
 - Metrics are sent from a worker thread of the client so request queue time and CPU keep reaching HireFire while a request blocks the event loop. Where the thread cannot start, the client sends from the event loop.
 - `HIREFIRE_DISPATCH_THREAD=false` or `config.dispatchThread = false` sends from the event loop instead of the worker thread to save per-process thread memory. A value set in code wins over the variable.
 - `HireFire.configure()` and `HireFire.boot()` start metric collection when a token is set, except in `heroku run` dynos and the Heroku release phase. A `cluster` primary that has forked workers, or a worker thread below a parent thread that loaded the client, starts only with the first request it serves. `HireFire.reset()` stops the dispatcher and clears configuration until `configure()` or `boot()` runs again.
