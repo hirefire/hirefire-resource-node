@@ -61,10 +61,6 @@ expectError(configuration.resetRequestSource())
 expectError(configuration.samplesRequests())
 expectError(configuration.sampleRequestQueueTime(1))
 
-expectType<typeof errors.MissingQueueError>(errors.MissingQueueError)
-expectType<typeof errors.JobQueueLatencyUnsupportedError>(
-  errors.JobQueueLatencyUnsupportedError,
-)
 expectType<errors.MissingQueueError>(new errors.MissingQueueError())
 expectType<errors.JobQueueLatencyUnsupportedError>(
   new errors.JobQueueLatencyUnsupportedError("BullMQ"),
@@ -76,9 +72,6 @@ expectType<errors.MissingSamplerError>(new errors.MissingSamplerError("x"))
 expectType<errors.DuplicateDynoError>(new errors.DuplicateDynoError("x"))
 expectType<errors.SampleIncompleteError>(new errors.SampleIncompleteError("x"))
 expectType<errors.RequestError>(new errors.RequestError("x"))
-expectType<typeof Configuration.DuplicateDynoError>(
-  Configuration.DuplicateDynoError,
-)
 
 const next = () => {}
 expectType<void>(expressMiddleware({}, {}, next))
@@ -137,7 +130,7 @@ expectError(bullmq.planConnectionOptions())
 expectError(bullmq.beforeSampleJobQueues())
 expectError(bullmq.afterSampleJobQueues())
 expectError(bullmq.reinitAfterFork())
-expectType<typeof bullmq.JobQueueLatencyUnsupportedError>(
+expectType<typeof errors.JobQueueLatencyUnsupportedError>(
   bullmq.JobQueueLatencyUnsupportedError,
 )
 
@@ -164,7 +157,7 @@ expectType<Promise<never>>(
 expectError(bull.jobQueueLatency(1))
 expectError(bull.jobQueueLatency("default", { skipWorking: true }))
 expectError(bull.queuesRequired())
-expectType<typeof bull.JobQueueLatencyUnsupportedError>(
+expectType<typeof errors.JobQueueLatencyUnsupportedError>(
   bull.JobQueueLatencyUnsupportedError,
 )
 
