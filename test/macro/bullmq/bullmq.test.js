@@ -18,6 +18,7 @@ const {
 
 const redisPort = Number(process.env.REDIS_PORT || "6379")
 const redisURL = `redis://127.0.0.1:${redisPort}/0`
+const altRedisURL = redisURL.replace(/\/0$/, "/1")
 
 function queueConnection() {
   return {
@@ -194,20 +195,27 @@ describe("BullMQ", () => {
   })
 
   test("jobQueueSize uses REDIS_URL ladder and ignores HIREFIRE_BULLMQ_URL", async () => {
-    await defaultQueue.add("liveJob", {})
-    await withEnv(
-      {
-        REDIS_TLS_URL: undefined,
-        REDIS_URL: redisURL,
-        REDISTOGO_URL: undefined,
-        REDISCLOUD_URL: undefined,
-        OPENREDIS_URL: undefined,
-        HIREFIRE_BULLMQ_URL: "redis://127.0.0.1:1/0",
-      },
-      async () => {
-        expect(await jobQueueSize("default")).toBe(1)
-      },
-    )
+    const alt = new IORedis(altRedisURL)
+    try {
+      await alt.flushdb()
+      await alt.rpush("bull:default:wait", "1")
+      await withEnv(
+        {
+          REDIS_TLS_URL: undefined,
+          REDIS_URL: altRedisURL,
+          REDISTOGO_URL: undefined,
+          REDISCLOUD_URL: undefined,
+          OPENREDIS_URL: undefined,
+          HIREFIRE_BULLMQ_URL: "redis://127.0.0.1:1/0",
+        },
+        async () => {
+          expect(await jobQueueSize("default")).toBe(1)
+        },
+      )
+    } finally {
+      await alt.flushdb()
+      await alt.quit()
+    }
   })
 
   test("jobQueueSize with jobs scheduled in the past", async () => {
@@ -336,9 +344,12 @@ describe("BullMQ", () => {
         stalledInterval: 600_000,
       },
     )
-    await defaultQueue.add("orphan", {})
-    await processing
-    await worker.close(true)
+    try {
+      await defaultQueue.add("orphan", {})
+      await processing
+    } finally {
+      await worker.close(true)
+    }
     const [id] = await redis.lrange("bull:default:active", 0, -1)
     await until(async () => !(await redis.exists(`bull:default:${id}:lock`)), {
       interval: 50,
@@ -490,32 +501,63 @@ describe("BullMQ", () => {
   })
 
   test("jobQueueSize accepts object-form connection options", async () => {
-    await defaultQueue.add("liveJob", {})
-    const url = new URL(redisURL)
-    const count = await jobQueueSize("default", {
-      connection: {
-        host: url.hostname,
-        port: Number(url.port || 6379),
-        db: Number((url.pathname || "/0").replace(/^\//, "") || 0),
-      },
-    })
-    expect(count).toBe(1)
+    const alt = new IORedis(altRedisURL)
+    try {
+      await alt.flushdb()
+      await alt.rpush("bull:default:wait", "1")
+      const url = new URL(redisURL)
+      await withEnv(
+        {
+          REDIS_TLS_URL: undefined,
+          REDIS_URL: "redis://127.0.0.1:1/0",
+          REDISTOGO_URL: undefined,
+          REDISCLOUD_URL: undefined,
+          OPENREDIS_URL: undefined,
+        },
+        async () => {
+          const count = await jobQueueSize("default", {
+            connection: {
+              host: url.hostname,
+              port: Number(url.port || 6379),
+              db: 1,
+            },
+          })
+          expect(count).toBe(1)
+        },
+      )
+    } finally {
+      await alt.flushdb()
+      await alt.quit()
+    }
   })
 
   test("jobQueueSize reads the Redis of an ioredis client that is passed as the connection", async () => {
-    await redis.lpush("bull:default:wait", "1", "2", "3")
-    const app = new IORedis(redisURL, {
+    const app = new IORedis(altRedisURL, {
       maxRetriesPerRequest: null,
       enableOfflineQueue: false,
     })
+    expect(app.options.db).toBe(1)
     try {
-      await app.ping().catch(() => {})
-      await new Promise((resolve) => setImmediate(resolve))
+      await until(() => app.status === "ready")
+      await app.flushdb()
+      await app.lpush("bull:default:wait", "1", "2", "3")
 
-      expect(await jobQueueSize("default", { connection: app })).toBe(3)
-      expect(await jobQueueSize({ connection: app })).toBe(3)
+      await withEnv(
+        {
+          REDIS_TLS_URL: undefined,
+          REDIS_URL: "redis://127.0.0.1:1/0",
+          REDISTOGO_URL: undefined,
+          REDISCLOUD_URL: undefined,
+          OPENREDIS_URL: undefined,
+        },
+        async () => {
+          expect(await jobQueueSize("default", { connection: app })).toBe(3)
+          expect(await jobQueueSize({ connection: app })).toBe(3)
+        },
+      )
       expect(app.status).toBe("ready")
     } finally {
+      if (app.status === "ready") await app.flushdb()
       app.disconnect()
     }
   })
@@ -572,19 +614,14 @@ describe("BullMQ", () => {
 
   test("a sample round does not reuse the queue names of another database", async () => {
     await defaultQueue.add("liveJob", {})
-    const alt = new IORedis(redisURL, { db: 1 })
+    const alt = new IORedis(altRedisURL)
     try {
       await alt.flushdb()
-      await alt.rpush("bull:altq:wait", "1")
+      await alt.rpush("bull:altq:wait", "1", "2")
       await alt.hset("bull:altq:meta", "opts.maxLenEvents", "10000")
       await sampleRound.run(new Map(), async () => {
         expect(await jobQueueSize({ connection: redisURL })).toBe(1)
-        expect(
-          await jobQueueSize({
-            connection: redisURL,
-            connectionOptions: { db: 1 },
-          }),
-        ).toBe(1)
+        expect(await jobQueueSize({ connection: altRedisURL })).toBe(2)
       })
     } finally {
       await alt.flushdb()

@@ -112,7 +112,12 @@ describe("the Redis sample helper", () => {
     await waiting([
       "default",
       {
-        connection: { host: "10.0.0.5", port: 6380, connectTimeout: 100 },
+        connection: {
+          host: "10.0.0.5",
+          port: 6380,
+          db: 1,
+          connectTimeout: 100,
+        },
         connectionOptions: { db: 3 },
       },
     ])
@@ -266,7 +271,9 @@ describe("the Redis sample helper", () => {
       made.pipeline = () => ({
         llen() {},
         exec: async () => {
-          const listener = made.on.mock.calls[0][1]
+          const listener = made.on.mock.calls.find(
+            ([event]) => event === "error",
+          )?.[1]
           listener(new Error("self-signed certificate"))
           listener(new Error("second error"))
           throw new Error("Reached the max retries per request limit")
@@ -278,6 +285,7 @@ describe("the Redis sample helper", () => {
     await expect(waiting(["default", { connection: URL }])).rejects.toThrow(
       /^Reached the max retries per request limit \(self-signed certificate\)$/,
     )
+    expect(clients[0].on).toHaveBeenCalledWith("error", expect.any(Function))
   })
 
   test.each([
@@ -302,7 +310,10 @@ describe("the Redis sample helper", () => {
         made.pipeline = () => ({
           llen() {},
           exec: async () => {
-            made.on.mock.calls[0][1](new AggregateError(errors, ""))
+            const listener = made.on.mock.calls.find(
+              ([event]) => event === "error",
+            )?.[1]
+            listener(new AggregateError(errors, ""))
             throw new Error("Reached the max retries per request limit")
           },
         })
@@ -312,6 +323,7 @@ describe("the Redis sample helper", () => {
       await expect(waiting(["default", { connection: URL }])).rejects.toThrow(
         message,
       )
+      expect(clients[0].on).toHaveBeenCalledWith("error", expect.any(Function))
     },
   )
 
@@ -322,7 +334,10 @@ describe("the Redis sample helper", () => {
       made.pipeline = () => ({
         llen() {},
         exec: async () => {
-          made.on.mock.calls[0][1](refused)
+          const listener = made.on.mock.calls.find(
+            ([event]) => event === "error",
+          )?.[1]
+          listener(refused)
           throw refused
         },
       })
@@ -332,6 +347,7 @@ describe("the Redis sample helper", () => {
     await expect(waiting(["default", { connection: URL }])).rejects.toThrow(
       /^connect ECONNREFUSED$/,
     )
+    expect(clients[0].on).toHaveBeenCalledWith("error", expect.any(Function))
 
     replies = new Error("pipeline failed")
     await expect(waiting(["default", { connection: URL }])).rejects.toThrow(

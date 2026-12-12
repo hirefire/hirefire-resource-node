@@ -265,22 +265,33 @@ describe("pg-boss", () => {
   })
 
   test("an active job whose heartbeat stopped counts as waiting where pg-boss keeps one", async () => {
-    if (!(await hasColumn(pool, "heartbeat_seconds"))) return
+    const has = await hasColumn(pool, "heartbeat_seconds")
+    expect(has).toBe(versionAtLeast(installedPgBossVersion(), 12, 0))
+    if (!has) return
 
     const beating = await insertJob(pool, { name: "email", state: "active" })
-    const silent = await insertJob(pool, { name: "email", state: "active" })
+    const silentA = await insertJob(pool, { name: "email", state: "active" })
+    const silentB = await insertJob(pool, { name: "email", state: "active" })
+    await setTimestamp(pool, beating, "start_after", -300)
+    await setTimestamp(pool, silentA, "start_after", -30)
     await pool.query(
       `UPDATE ${SCHEMA}.job
           SET started_on = now(),
               heartbeat_seconds = 10,
-              heartbeat_on = now() - CASE WHEN id = $1 THEN interval '60 seconds' ELSE interval '1 second' END
+              heartbeat_on = now() - CASE WHEN id = ANY($1::uuid[]) THEN interval '60 seconds' ELSE interval '1 second' END
         WHERE id = ANY($2::uuid[])`,
-      [silent, [beating, silent]],
+      [
+        [silentA, silentB],
+        [beating, silentA, silentB],
+      ],
     )
 
     expect(await jobQueueWorking("email", sampleOpts)).toBe(1)
-    expect(await jobQueueSize("email", waitingOpts)).toBe(1)
-    expect(await jobQueueSize("email", sampleOpts)).toBe(2)
+    expect(await jobQueueSize("email", waitingOpts)).toBe(2)
+    expect(await jobQueueSize("email", sampleOpts)).toBe(3)
+    const latency = await jobQueueLatency("email", sampleOpts)
+    expect(latency).toBeGreaterThanOrEqual(28)
+    expect(latency).toBeLessThan(60)
   })
 
   test("skipWorking leaves active jobs out of size", async () => {
@@ -519,32 +530,46 @@ describe("pg-boss", () => {
 
   test("connection URL option, borrowed pool, and options.pool", async () => {
     await insertJob(pool, { name: "email" })
-    expect(
-      await jobQueueSize("email", {
-        connection: postgresURL,
-        schema: SCHEMA,
-      }),
-    ).toBe(1)
+    await withEnv(
+      {
+        HIREFIRE_PG_BOSS_URL: "postgres://127.0.0.1:1/bad",
+        DATABASE_URL: "postgres://127.0.0.1:1/bad",
+      },
+      async () => {
+        expect(
+          await jobQueueSize("email", {
+            connection: postgresURL,
+            schema: SCHEMA,
+          }),
+        ).toBe(1)
 
-    const borrowed = new Pool({ connectionString: postgresURL, max: 1 })
-    try {
-      expect(
-        await jobQueueSize("email", {
-          connection: borrowed,
-          schema: SCHEMA,
-        }),
-      ).toBe(1)
-      expect(
-        await jobQueueSize("email", {
-          pool: borrowed,
-          schema: SCHEMA,
-        }),
-      ).toBe(1)
-      const { rows } = await borrowed.query("SELECT 1 AS ok")
-      expect(rows[0].ok).toBe(1)
-    } finally {
-      await borrowed.end()
-    }
+        const borrowed = new Pool({ connectionString: postgresURL, max: 1 })
+        const query = jest.spyOn(borrowed, "query")
+        try {
+          expect(
+            await jobQueueSize("email", {
+              connection: borrowed,
+              schema: SCHEMA,
+            }),
+          ).toBe(1)
+          expect(query).toHaveBeenCalled()
+          const callsAfterConnection = query.mock.calls.length
+
+          expect(
+            await jobQueueSize("email", {
+              pool: borrowed,
+              schema: SCHEMA,
+            }),
+          ).toBe(1)
+          expect(query.mock.calls.length).toBeGreaterThan(callsAfterConnection)
+
+          const { rows } = await borrowed.query("SELECT 1 AS ok")
+          expect(rows[0].ok).toBe(1)
+        } finally {
+          await borrowed.end()
+        }
+      },
+    )
   })
 
   test("a dyno asks the server for SSL unless SSL is switched off", async () => {
