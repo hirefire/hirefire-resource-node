@@ -146,10 +146,13 @@ describe("HireFire", () => {
         "HireFire-Lease-Granted": "false",
       })
     const bodies = []
+    const swapped = []
+    let previous
     nock("https://data.hirefire.io")
       .persist()
       .post("/metrics/ingest")
-      .reply(function (uri, body) {
+      .reply(function (_uri, body) {
+        swapped.push(hirefire.configuration !== previous)
         bodies.push(body)
         return [200]
       })
@@ -158,18 +161,17 @@ describe("HireFire", () => {
     hirefire.configure(() => {
       process.env.DYNO = "web.1"
     })
-    const previous = hirefire.configuration
+    previous = hirefire.configuration
     freezeTime(1000)
     previous.buffer.sample("web", "rqt", 7)
 
     await hirefire.reset()
 
     expect(hirefire.configuration).not.toBe(previous)
-    expect(
-      bodies.some((b) =>
-        b.some((e) => e.name === "web" && e.metrics && e.metrics.rqt),
-      ),
-    ).toBe(true)
+    expect(swapped).toEqual([true])
+    expect(bodies).toContainEqual([
+      { name: "web", metrics: { rqt: { 1000: [7, 1] } } },
+    ])
     expect(Object.keys(hirefire.configuration.buffer.flush())).toHaveLength(0)
   })
 
@@ -206,7 +208,7 @@ describe("HireFire", () => {
     expect(start).not.toHaveBeenCalled()
   })
 
-  test("configure token assignment starts dispatcher and job queue loop", () => {
+  test("configure token assignment registers job queue and starts dispatcher", () => {
     const start = jest
       .spyOn(Dispatcher.prototype, "start")
       .mockReturnValue(true)
@@ -215,6 +217,7 @@ describe("HireFire", () => {
       config.token = "inline-token"
       config.dyno("worker", () => 1)
     })
+    expect(hirefire.configuration.jobQueues.findByName("worker")).not.toBeNull()
     expect(start).toHaveBeenCalled()
   })
 })

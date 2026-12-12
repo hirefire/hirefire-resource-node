@@ -75,11 +75,12 @@ describe("Lease", () => {
   })
 
   test("denied after poll", async () => {
-    grant({
+    const scope = grant({
       "HireFire-Lease-Granted": "false",
       "HireFire-Sample-Frequency": "15",
     })
-    await lease.requestIfDue({ hold: holdTrue })
+    expect(await lease.requestIfDue({ hold: holdTrue })).toBe(true)
+    expect(scope.isDone()).toBe(true)
     expect(lease.granted()).toBe(false)
   })
 
@@ -109,20 +110,22 @@ describe("Lease", () => {
   })
 
   test("silently denied on unauthorized", async () => {
-    nock(BASE).post("/metrics/lease").reply(401)
+    const scope = nock(BASE).post("/metrics/lease").reply(401)
     expect(await lease.requestIfDue({ hold: holdTrue })).toBe(false)
+    expect(scope.isDone()).toBe(true)
     expect(lease.granted()).toBe(false)
   })
 
   test("a denied lease has no plan and no trace, whatever its body says", async () => {
-    grant(
+    const scope = grant(
       { "HireFire-Lease-Granted": "false" },
       JSON.stringify({
         trace: true,
         job_queues: [{ name: "worker", strategy: "jqs" }],
       }),
     )
-    await lease.requestIfDue({ hold: holdTrue })
+    expect(await lease.requestIfDue({ hold: holdTrue })).toBe(true)
+    expect(scope.isDone()).toBe(true)
 
     expect(lease.jobQueues).toEqual([])
     expect(lease.trace()).toBe(false)
@@ -705,8 +708,12 @@ describe("Lease", () => {
   })
 
   test("grants only on a literal true", async () => {
-    grant({ "HireFire-Lease-Granted": "1", "HireFire-Sample-Frequency": "15" })
-    await lease.requestIfDue({ hold: holdTrue })
+    const scope = grant({
+      "HireFire-Lease-Granted": "1",
+      "HireFire-Sample-Frequency": "15",
+    })
+    expect(await lease.requestIfDue({ hold: holdTrue })).toBe(true)
+    expect(scope.isDone()).toBe(true)
     expect(lease.granted()).toBe(false)
   })
 

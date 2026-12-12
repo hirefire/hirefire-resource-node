@@ -141,11 +141,15 @@ describe("MetricsBuffer", () => {
   test("repopulate clamps to sample count limit", () => {
     freezeTime(100)
     const limit = MetricsBuffer.SAMPLE_COUNT_LIMIT
-    buffer.repopulate("web", "rqt", { 100: { sum: limit, count: limit } })
-    buffer.repopulate("web", "rqt", { 100: { sum: 100, count: 100 } })
+    buffer.repopulate("web", "rqt", {
+      100: { sum: limit * 10, count: limit },
+    })
+    buffer.repopulate("web", "rqt", {
+      100: { sum: limit * 20, count: limit },
+    })
     const bucket = buffer.flush().web.rqt[100]
     expect(bucket.count).toBe(limit)
-    expect(bucket.sum / bucket.count).toBeCloseTo(1.0, 3)
+    expect(bucket.sum).toBe(limit * 15)
   })
 
   test("repopulate rqt keeps the second exactly at the ttl boundary", () => {

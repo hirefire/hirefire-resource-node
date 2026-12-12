@@ -1,19 +1,21 @@
 const request = require("supertest")
-const { freezeDate, local } = require("../support")
+const { freezeDate } = require("../support")
 const sails = require("sails")
 const HireFireMiddlewareExpress = require("../../src/middleware/express")
 const HireFire = require("../../src")
 const Dispatcher = require("../../src/dispatcher")
 
 describe("Sails", () => {
-  let app
+  let server
   let start
 
   beforeAll((done) => {
-    sails.load(
+    sails.lift(
       {
         appPath: __dirname,
-        log: { level: "silent" },
+        port: 0,
+        explicitHost: "127.0.0.1",
+        log: { level: "silent", noShip: true },
         globals: false,
         hooks: {
           grunt: false,
@@ -29,10 +31,13 @@ describe("Sails", () => {
             order: ["hirefire", "router"],
           },
         },
+        routes: {
+          "GET /": (_req, res) => res.status(200).send("Hello"),
+        },
       },
       (err) => {
         if (err) return done(err)
-        app = sails.hooks.http.app
+        server = sails.hooks.http.server
         done()
       },
     )
@@ -51,10 +56,12 @@ describe("Sails", () => {
     const second = freezeDate()
     process.env.DYNO = "web.1"
 
-    await request(await local(app))
+    const response = await request(server)
       .get("/")
       .set("X-Request-Start", String(second * 1000 - 1234))
 
+    expect(response.status).toBe(200)
+    expect(response.text).toBe("Hello")
     expect(HireFire.configuration.buffer.flush().web.rqt).toEqual({
       [second]: { sum: 1234, count: 1 },
     })
@@ -63,9 +70,11 @@ describe("Sails", () => {
 
   test("passes through without a token", async () => {
     process.env.DYNO = "web.1"
-    await request(await local(app))
+    const response = await request(server)
       .get("/")
       .set("X-Request-Start", String(Date.now() - 1000))
+    expect(response.status).toBe(200)
+    expect(response.text).toBe("Hello")
     expect(HireFire.configuration.buffer.flush().web).toBeUndefined()
     expect(start).not.toHaveBeenCalled()
   })
@@ -75,10 +84,12 @@ describe("Sails", () => {
     const second = freezeDate()
     process.env.DYNO = "web.1"
 
-    await request(await local(app))
+    const response = await request(server)
       .get("/")
       .set("X-Queue-Start", String(second * 1000 - 1234))
 
+    expect(response.status).toBe(200)
+    expect(response.text).toBe("Hello")
     expect(HireFire.configuration.buffer.flush().web.rqt).toEqual({
       [second]: { sum: 1234, count: 1 },
     })

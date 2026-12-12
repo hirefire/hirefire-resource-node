@@ -23,14 +23,22 @@ describe("HireFire singleton", () => {
   })
 
   test("a copy of another version is a client of its own", () => {
+    const before = new Set(cluster.listeners("fork"))
     jest.resetModules()
     jest.doMock("../src/version", () => "0.0.0-other")
 
-    const other = require("../src")
+    try {
+      const other = require("../src")
 
-    expect(other).not.toBe(HireFire)
-    expect(other.configuration).not.toBe(HireFire.configuration)
-    expect(require("../src")).toBe(other)
+      expect(other).not.toBe(HireFire)
+      expect(other.configuration).not.toBe(HireFire.configuration)
+      expect(require("../src")).toBe(other)
+    } finally {
+      delete globalThis[Symbol.for("hirefire-resource@0.0.0-other")]
+      for (const listener of cluster.listeners("fork")) {
+        if (!before.has(listener)) cluster.off("fork", listener)
+      }
+    }
   })
 
   test("the client listens for the first fork of its process", () => {

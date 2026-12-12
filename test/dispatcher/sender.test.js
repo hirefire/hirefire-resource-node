@@ -91,6 +91,11 @@ describe("Sender", () => {
         bodies.push(body)
         return [200, "", { "HireFire-Dispatch-Frequency": "nonsense" }]
       })
+      .post("/metrics/ingest")
+      .reply(function (_uri, body) {
+        bodies.push(body)
+        return [200]
+      })
 
     const sender = makeSender()
     freezeTime(1000)
@@ -113,6 +118,14 @@ describe("Sender", () => {
     jest.spyOn(performance, "now").mockReturnValue(1035 * 1000)
     await sender.report()
     expect(bodies).toHaveLength(3)
+
+    jest.spyOn(performance, "now").mockReturnValue(1064 * 1000)
+    await sender.report()
+    expect(bodies).toHaveLength(3)
+
+    jest.spyOn(performance, "now").mockReturnValue(1065 * 1000)
+    await sender.report()
+    expect(bodies).toHaveLength(4)
   })
 
   test("repopulates only rqt on dispatch failure while live, tracks failing state, and backs off", async () => {
@@ -142,6 +155,7 @@ describe("Sender", () => {
       1000: [15, 1],
       1002: [],
     })
+    expect(bodies[0][0].metrics.cpu?.[1000]).toBeUndefined()
     expect(bodies[0].find((e) => e.name === "worker")).toBeUndefined()
   })
 
@@ -158,8 +172,9 @@ describe("Sender", () => {
     })
 
     config().buffer.sample("web", "rqt", 10)
-    nock(BASE).post("/metrics/ingest").reply(500)
+    const scope = nock(BASE).post("/metrics/ingest").reply(500)
     await sender.flush()
+    expect(scope.isDone()).toBe(true)
     expect(config().buffer.flush()).toEqual({})
   })
 
@@ -211,6 +226,7 @@ describe("Sender", () => {
     nock.cleanAll()
     nock(BASE).post("/metrics/ingest").reply(413)
     freezeTime(1002)
+    config().buffer.sample("web", "rqt", 9)
     await sender.flush()
     expect(
       lines.some(
@@ -218,12 +234,20 @@ describe("Sender", () => {
           level === "error" && msg.includes("server rejected (413)"),
       ),
     ).toBe(true)
+
+    const after413 = captureIngest()
+    freezeTime(1003)
+    await sender.flush()
+    expect(after413).toEqual([
+      [{ name: "web", metrics: { rqt: { 1003: [] } } }],
+    ])
   })
 
   test("strips sample trace when trace pushes payload over the limit and clears trace after send", async () => {
     process.env.DYNO = "web.1"
     const bodies = captureIngest()
     const sender = makeSender(() => true)
+    const withoutTrace = jest.spyOn(Payload, "withoutTrace")
 
     freezeTime(1000)
     sender.trace({
@@ -240,10 +264,22 @@ describe("Sender", () => {
 
     expect(bodies).toHaveLength(1)
     expect(bodies[0][0].sample_trace).toBeUndefined()
+    expect(withoutTrace).toHaveBeenCalledTimes(1)
 
     freezeTime(1001)
     await sender.flush()
     expect(bodies[1][0].sample_trace).toBeUndefined()
+    expect(withoutTrace).toHaveBeenCalledTimes(1)
+
+    freezeTime(1002)
+    sender.trace({ duration: 5, ops: [] })
+    await sender.flush()
+    expect(bodies[2][0].sample_trace).toEqual({ duration: 5, ops: [] })
+
+    freezeTime(1003)
+    await sender.flush()
+    expect(bodies[3][0].sample_trace).toBeUndefined()
+    expect(withoutTrace).toHaveBeenCalledTimes(1)
   })
 
   test("isolates failing CPU sources, logs once per minute, and survives activeCpuSources or buffer errors", async () => {

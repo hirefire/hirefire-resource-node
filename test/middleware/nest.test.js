@@ -2,13 +2,25 @@ require("reflect-metadata")
 const request = require("supertest")
 const { freezeDate } = require("../support")
 const { NestFactory } = require("@nestjs/core")
-const { Module } = require("@nestjs/common")
+const { Controller, Get, Module } = require("@nestjs/common")
 const HireFireMiddlewareExpress = require("../../src/middleware/express")
 const HireFire = require("../../src")
 const Dispatcher = require("../../src/dispatcher")
 
+class AppController {
+  index() {
+    return "Hello"
+  }
+}
+Controller()(AppController)
+Get()(
+  AppController.prototype,
+  "index",
+  Object.getOwnPropertyDescriptor(AppController.prototype, "index"),
+)
+
 class AppModule {}
-Module({})(AppModule)
+Module({ controllers: [AppController] })(AppModule)
 
 describe("Nest", () => {
   let app
@@ -34,10 +46,12 @@ describe("Nest", () => {
     const second = freezeDate()
     process.env.DYNO = "web.1"
 
-    await request(app.getHttpServer())
+    const response = await request(app.getHttpServer())
       .get("/")
       .set("X-Request-Start", String(second * 1000 - 1234))
 
+    expect(response.status).toBe(200)
+    expect(response.text).toBe("Hello")
     expect(HireFire.configuration.buffer.flush().web.rqt).toEqual({
       [second]: { sum: 1234, count: 1 },
     })
@@ -46,9 +60,11 @@ describe("Nest", () => {
 
   test("passes through without a token", async () => {
     process.env.DYNO = "web.1"
-    await request(app.getHttpServer())
+    const response = await request(app.getHttpServer())
       .get("/")
       .set("X-Request-Start", String(Date.now() - 1000))
+    expect(response.status).toBe(200)
+    expect(response.text).toBe("Hello")
     expect(HireFire.configuration.buffer.flush().web).toBeUndefined()
     expect(start).not.toHaveBeenCalled()
   })
@@ -58,10 +74,12 @@ describe("Nest", () => {
     const second = freezeDate()
     process.env.DYNO = "web.1"
 
-    await request(app.getHttpServer())
+    const response = await request(app.getHttpServer())
       .get("/")
       .set("X-Queue-Start", String(second * 1000 - 1234))
 
+    expect(response.status).toBe(200)
+    expect(response.text).toBe("Hello")
     expect(HireFire.configuration.buffer.flush().web.rqt).toEqual({
       [second]: { sum: 1234, count: 1 },
     })

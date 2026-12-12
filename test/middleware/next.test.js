@@ -80,7 +80,11 @@ describe("Next.js", () => {
       process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
       const second = freezeDate()
       process.env.DYNO = "web.1"
-      const userMiddleware = jest.fn(() => NextResponse.next())
+      let bufferedBeforeUser
+      const userMiddleware = jest.fn(() => {
+        bufferedBeforeUser = HireFire.configuration.buffer.flush()
+        return NextResponse.next()
+      })
       const wrapped = withHireFire(userMiddleware)
 
       const response = wrapped(
@@ -89,10 +93,11 @@ describe("Next.js", () => {
       )
 
       expect(response).toBeInstanceOf(NextResponse)
-      expect(userMiddleware).toHaveBeenCalled()
-      expect(HireFire.configuration.buffer.flush().web.rqt).toEqual({
+      expect(userMiddleware).toHaveBeenCalledTimes(1)
+      expect(bufferedBeforeUser.web.rqt).toEqual({
         [second]: { sum: 567, count: 1 },
       })
+      expect(HireFire.configuration.buffer.flush()).toEqual({})
     })
 
     test("measures a request once when wrapped around the HireFire middleware", () => {

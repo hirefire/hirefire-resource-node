@@ -1,4 +1,5 @@
 const http = require("http")
+const https = require("https")
 const net = require("net")
 const { EventEmitter } = require("events")
 const nock = require("nock")
@@ -278,8 +279,15 @@ describe("Client", () => {
       token: "t",
       _warnPlainHttpDataUrlOnce: warnPlainHttpDataUrlOnce,
     })
+    const stop = () => {
+      throw new Error("stop before connect")
+    }
+    jest.spyOn(http, "request").mockImplementation(stop)
+    jest.spyOn(https, "request").mockImplementation(stop)
     process.env.HIREFIRE_DATA_URL = value
-    await client.submitSamples(BODY).catch(() => {})
+    await expect(client.submitSamples(BODY)).rejects.toThrow(
+      "stop before connect",
+    )
 
     expect(warnPlainHttpDataUrlOnce).not.toHaveBeenCalled()
   })
@@ -376,7 +384,10 @@ describe("Client (persistent connection)", () => {
 
   test("reconnects and retries once on a desynced keep alive response", async () => {
     let requests = 0
+    const sockets = new Set()
     const raw = net.createServer((socket) => {
+      sockets.add(socket)
+      socket.on("close", () => sockets.delete(socket))
       let buffer = ""
       socket.on("data", (chunk) => {
         buffer += chunk.toString()
@@ -397,16 +408,20 @@ describe("Client (persistent connection)", () => {
       })
     })
     await new Promise((resolve) => raw.listen(0, "127.0.0.1", resolve))
-    process.env.HIREFIRE_DATA_URL = `http://127.0.0.1:${raw.address().port}`
     const client = new Client({ token: "t" })
+    try {
+      process.env.HIREFIRE_DATA_URL = `http://127.0.0.1:${raw.address().port}`
 
-    await client.submitSamples("[]")
-    const response = await client.submitSamples("[]")
+      await client.submitSamples("[]")
+      const response = await client.submitSamples("[]")
 
-    expect(response.status).toBe(200)
-    expect(requests).toBe(3)
-    await client.close()
-    await new Promise((resolve) => raw.close(resolve))
+      expect(response.status).toBe(200)
+      expect(requests).toBe(3)
+    } finally {
+      await client.close()
+      for (const socket of sockets) socket.destroy()
+      await new Promise((resolve) => raw.close(resolve))
+    }
   })
 
   test("close finishes and clears the persistent connection", async () => {
@@ -522,7 +537,6 @@ describe("Client (persistent connection)", () => {
       req.resume().on("end", () => {
         res.write("x".repeat(Client.MAX_BODY_BYTES))
         res.write("x")
-        setTimeout(() => res.end(), 50)
       })
     })
     const client = new Client({ token: "t" })
@@ -575,14 +589,19 @@ describe("Client (persistent connection)", () => {
     const inflight = client.submitSamples("[]")
     await arrival
 
-    const closePromise = client.close()
+    let closed = false
+    const closePromise = client.close().then(() => {
+      closed = true
+    })
     await new Promise((resolve) => setTimeout(resolve, 25))
     expect(completed).toBe(false)
+    expect(closed).toBe(false)
 
     release()
     await inflight
     await closePromise
     expect(completed).toBe(true)
+    expect(closed).toBe(true)
   })
 
   test.each([
@@ -640,15 +659,18 @@ describe("Client (persistent connection)", () => {
       })
     })
     await new Promise((resolve) => raw.listen(0, "127.0.0.1", resolve))
-    process.env.HIREFIRE_DATA_URL = `http://127.0.0.1:${raw.address().port}`
     const client = new Client({ token: "t" })
+    try {
+      process.env.HIREFIRE_DATA_URL = `http://127.0.0.1:${raw.address().port}`
 
-    await expect(client.requestLease("pid-1")).rejects.toThrow(
-      new RequestError("Response body exceeded 131072 bytes (status 200)."),
-    )
-    await client.close()
-    for (const socket of sockets) socket.destroy()
-    await new Promise((resolve) => raw.close(resolve))
+      await expect(client.requestLease("pid-1")).rejects.toThrow(
+        new RequestError("Response body exceeded 131072 bytes (status 200)."),
+      )
+    } finally {
+      await client.close()
+      for (const socket of sockets) socket.destroy()
+      await new Promise((resolve) => raw.close(resolve))
+    }
   })
 
   test("a lease response whose body breaks off fails as a network error", async () => {

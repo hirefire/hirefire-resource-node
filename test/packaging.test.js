@@ -49,11 +49,22 @@ describe("TypeScript packaging", () => {
   })
 
   test("npm pack does not include test/ or AGENTS.md", () => {
-    const output = execFileSync("npm", ["pack", "--dry-run"], {
+    const output = execFileSync("npm", ["pack", "--dry-run", "--json"], {
       cwd: path.resolve(__dirname, ".."),
       encoding: "utf8",
     })
-    expect(output).not.toMatch(/(^|\/)test\//)
-    expect(output).not.toMatch(/(^|\/)AGENTS\.md(\s|$)/)
+    const [{ files }] = JSON.parse(output)
+    const paths = files.map((file) => file.path)
+    expect(paths).toEqual(
+      expect.arrayContaining([
+        "src/index.js",
+        "types/index.d.ts",
+        "README.md",
+        "CHANGELOG.md",
+        "LICENSE",
+      ]),
+    )
+    expect(paths.some((file) => /(^|\/)test\//.test(file))).toBe(false)
+    expect(paths.some((file) => /(^|\/)AGENTS\.md$/.test(file))).toBe(false)
   })
 })

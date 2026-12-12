@@ -102,6 +102,12 @@ describe("Session", () => {
     await jobQueuePass(session)
     await session.report()
 
+    expect(session._lease.granted()).toBe(false)
+    expect(lines).toContainEqual([
+      "info",
+      "[HireFire] Lease grant dropped: this process cannot sample the plan " +
+        "(no local job-queue samplers and no executable plan adapter).",
+    ])
     expect(bodies).toHaveLength(1)
     expect(bodies[0]).toEqual([{ name: "web", metrics: { rqt: { 1000: [] } } }])
   })

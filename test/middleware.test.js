@@ -345,17 +345,18 @@ describe("middleware", () => {
   })
 
   test("processHeaders swallows throwing header access and skips when inactive", () => {
-    const broken = {}
-    Object.defineProperty(broken, "headers", {
-      get() {
-        throw new Error("headers boom")
-      },
+    const getHeaders = jest.fn(() => {
+      throw new Error("headers boom")
     })
+    const broken = {}
+    Object.defineProperty(broken, "headers", { get: getHeaders })
     expect(() => processHeaders(broken)).not.toThrow()
+    expect(getHeaders).not.toHaveBeenCalled()
 
     process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
     process.env.DYNO = "web.1"
     expect(() => processHeaders(broken)).not.toThrow()
+    expect(getHeaders).toHaveBeenCalledTimes(1)
   })
 
   test("caches requestSource while dispatcher is running and resets on token change or stop", async () => {

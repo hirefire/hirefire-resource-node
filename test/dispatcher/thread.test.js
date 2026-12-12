@@ -573,24 +573,55 @@ describe("Thread", () => {
       process.env.DYNO = "web.1"
       const requests = await ingest()
       const lines = capture()
-      let count = 0
       const worker = fakeWorker({
-        refuses: (message) => {
-          count += 1
-          return (
-            count > 1 && (message.type === "tick" || message.type === "stop")
-          )
-        },
+        refuses: (message) => message.type === "stop",
       })
       jest.spyOn(worker_threads, "Worker").mockImplementation(() => worker)
+      const finish = jest.spyOn(Thread.prototype, "finish")
 
       HireFire.configuration.dispatcher.start()
-      HireFire.configuration.buffer.sample("worker", "jqs", 7)
+      expect(worker.terminated).toBe(0)
 
       const started = performance.now()
       await HireFire.configuration.dispatcher.stop({ flush: true })
       const elapsed = performance.now() - started
 
+      expect(finish).toHaveBeenCalledTimes(1)
+      expect(worker.refs).toBe(1)
+      expect(worker.terminated).toBe(1)
+      expect(elapsed).toBeLessThan(1000)
+      expect(
+        lines.some(([, msg]) => msg.includes("final flush is skipped")),
+      ).toBe(false)
+      expect(requests).toHaveLength(1)
+      expect(metrics(requests[0], "web")?.rqt).toBeDefined()
+    })
+
+    test("finish returns immediately and flushes buffered metrics via fallback sender when its final tick cannot be posted", async () => {
+      process.env.DYNO = "web.1"
+      const requests = await ingest()
+      const lines = capture()
+      let refuseTick = false
+      const worker = fakeWorker({
+        refuses: (message) => refuseTick && message.type === "tick",
+      })
+      jest.spyOn(worker_threads, "Worker").mockImplementation(() => worker)
+      jest.replaceProperty(Thread, "SHIP_INTERVAL", 60_000)
+      const finish = jest.spyOn(Thread.prototype, "finish")
+
+      HireFire.configuration.dispatcher.start()
+      HireFire.configuration.buffer.sample("worker", "jqs", 1)
+      HireFire.configuration.buffer.sample("worker", "jqs", 7)
+      expect(worker.terminated).toBe(0)
+
+      refuseTick = true
+      const started = performance.now()
+      await HireFire.configuration.dispatcher.stop({ flush: true })
+      const elapsed = performance.now() - started
+
+      expect(finish).toHaveBeenCalledTimes(1)
+      expect(worker.refs).toBe(0)
+      expect(worker.terminated).toBe(1)
       expect(elapsed).toBeLessThan(1000)
       expect(
         lines.some(([, msg]) => msg.includes("final flush is skipped")),
@@ -848,17 +879,32 @@ describe("Thread", () => {
 
   describe("the entry of the thread", () => {
     let port
+    let stopped = false
 
-    afterEach(() => {
-      port?.close()
+    afterEach(async () => {
+      if (!port) return
+      try {
+        if (!stopped) {
+          port.postMessage({ type: "stop", seconds: 1 })
+          await until(() => stopped, { timeout: 2000 })
+        }
+      } finally {
+        port.close()
+        port = null
+        stopped = false
+      }
     })
 
     function open(options) {
       const channel = new MessageChannel()
       serve(channel.port2, options)
       port = channel.port1
+      stopped = false
       const received = []
-      port.on("message", (message) => received.push(message))
+      port.on("message", (message) => {
+        if (message.type === "stopped") stopped = true
+        received.push(message)
+      })
       return received
     }
 
@@ -944,17 +990,26 @@ describe("Thread", () => {
     test("attaches the trace only while the lease allows it", async () => {
       const requests = await ingest()
       open()
-      const now = second()
       const trace = { duration: 3 }
       port.postMessage({ type: "trace", trace })
       port.postMessage({
         type: "tick",
-        data: { worker: { jqs: { [now]: 1 } } },
+        data: { worker: { jqs: { [second()]: 1 } } },
+        state: state({ tracing: false }),
+      })
+
+      await until(() => requests.length === 1)
+      expect(entries(requests[0])[0].sample_trace).toBeUndefined()
+
+      port.postMessage({ type: "trace", trace })
+      port.postMessage({
+        type: "tick",
+        data: { worker: { jqs: { [second()]: 2 } } },
         state: state({ tracing: true }),
       })
 
-      await until(() => requests.length > 0)
-      expect(requests[0].body).toContain('"duration":3')
+      await until(() => requests.length === 2)
+      expect(entries(requests[1])[0].sample_trace).toEqual({ duration: 3 })
     }, 15_000)
 
     test("asks the app to warn about a plain http data URL, and passes on the failure", async () => {

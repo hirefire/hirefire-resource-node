@@ -287,11 +287,11 @@ describe("Configuration", () => {
     expect(config.httpSource).toBeNull()
     expect(config.activeCpuSources()).toEqual([])
     expect(
-      lines.some(
+      lines.filter(
         ([level, message]) =>
           level === "error" && message.includes("exceeds 128"),
       ),
-    ).toBe(true)
+    ).toHaveLength(1)
   })
 
   test("heroku config var conflict warned only once", () => {

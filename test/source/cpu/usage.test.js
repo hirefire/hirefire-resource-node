@@ -209,6 +209,10 @@ describe("CPU.Usage", () => {
   })
 
   describe("availableCpus", () => {
+    beforeEach(() => {
+      jest.spyOn(Usage, "processorCount").mockReturnValue(97)
+    })
+
     test("available cpus reads cgroup v2 quota", () => {
       stubReads({ [Usage.CGROUP_V2_QUOTA]: "50000 100000" })
       expect(Usage.availableCpus()).toBeCloseTo(0.5, 4)
@@ -326,18 +330,18 @@ describe("CPU.Usage", () => {
     test("cedar dedicated fingerprint falls through to processor count", () => {
       process.env.DYNO = "web.1"
       stubReads({ [Usage.CEDAR_MEMORY_LIMIT]: "2684354560" })
-      expect(Usage.availableCpus()).toBe(Usage.processorCount())
+      expect(Usage.availableCpus()).toBe(97)
     })
 
     test("heroku entitlement without a readable memory limit falls through", () => {
       process.env.DYNO = "web.1"
       stubReads({ [Usage.CEDAR_MEMORY_LIMIT]: null })
-      expect(Usage.availableCpus()).toBe(Usage.processorCount())
+      expect(Usage.availableCpus()).toBe(97)
     })
 
     test("entitlement ignored off heroku", () => {
       stubReads({ [Usage.CEDAR_MEMORY_LIMIT]: "536870912" })
-      expect(Usage.availableCpus()).toBe(Usage.processorCount())
+      expect(Usage.availableCpus()).toBe(97)
     })
 
     test("cgroup quota wins over entitlement", () => {
@@ -352,13 +356,13 @@ describe("CPU.Usage", () => {
     test("render entitlement ignored off render", () => {
       process.env.RENDER_CPU_COUNT = "8"
       stubReads({})
-      expect(Usage.availableCpus()).toBe(Usage.processorCount())
+      expect(Usage.availableCpus()).toBe(97)
     })
 
     test("render without a cpu count falls through to processor count", () => {
       process.env.RENDER = "true"
       stubReads({})
-      expect(Usage.availableCpus()).toBe(Usage.processorCount())
+      expect(Usage.availableCpus()).toBe(97)
     })
 
     test.each(["0", "-1", "nope", "", " ", "2abc", "1,5", "Infinity"])(
@@ -368,7 +372,7 @@ describe("CPU.Usage", () => {
         process.env.RENDER_CPU_COUNT = value
         stubReads({})
 
-        expect(Usage.availableCpus()).toBe(Usage.processorCount())
+        expect(Usage.availableCpus()).toBe(97)
       },
     )
 
