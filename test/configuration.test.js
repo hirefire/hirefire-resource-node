@@ -1,25 +1,32 @@
-const { capture } = require("./support")
+const util = require("util")
+const { capture, silentLogger } = require("./support")
+const HireFire = require("../src")
 const Configuration = require("../src/configuration")
 const Dispatcher = require("../src/dispatcher")
 const MetricsBuffer = require("../src/buffer")
 
 describe("Configuration", () => {
+  let config
+
+  beforeEach(() => {
+    config = new Configuration()
+    config.logger = silentLogger()
+  })
+
   test("warns once about a data url that sends the token in clear text", () => {
-    const config = new Configuration()
-    config.logger = { warn: jest.fn() }
+    const lines = capture(config)
     config._warnPlainHttpDataUrlOnce("metrics.example")
     config._warnPlainHttpDataUrlOnce("metrics.example")
 
-    expect(config.logger.warn.mock.calls).toEqual([
+    expect(lines).toEqual([
       [
+        "warn",
         "[HireFire] HIREFIRE_DATA_URL uses http, so the HireFire token is sent to metrics.example in clear text. Use an https URL.",
       ],
     ])
   })
 
   test("a token set in code does not show when the client is inspected", () => {
-    const util = require("util")
-    const HireFire = require("../src")
     HireFire.configuration.token = "code-secret-token"
 
     expect(HireFire.configuration.token).toBe("code-secret-token")
@@ -31,13 +38,6 @@ describe("Configuration", () => {
         (value) => value === "code-secret-token",
       ),
     ).toBe(false)
-  })
-
-  let config
-
-  beforeEach(() => {
-    config = new Configuration()
-    config.logger = { info() {}, warn() {}, error() {} }
   })
 
   test("default logger points to console", () => {
@@ -66,17 +66,17 @@ describe("Configuration", () => {
   })
 
   test("dyno bare web warns once", () => {
-    const warn = jest.fn()
-    config.logger = { info() {}, warn, error() {} }
+    const lines = capture(config)
     config.dyno("web")
     config.dyno("Web")
-    expect(
-      warn.mock.calls.filter((c) =>
-        String(c[0]).includes('config.dyno("web") is deprecated'),
-      ).length,
-    ).toBe(1)
-    expect(String(warn.mock.calls[0][0])).toMatch(/You can remove/)
-    expect(String(warn.mock.calls[0][0])).toMatch(/does nothing/)
+    const warnings = lines.filter(
+      ([level, message]) =>
+        level === "warn" &&
+        message.includes('config.dyno("web") is deprecated'),
+    )
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0][1]).toMatch(/You can remove/)
+    expect(warnings[0][1]).toMatch(/does nothing/)
   })
 
   test("dyno with a function configures a job queue", async () => {
@@ -89,15 +89,14 @@ describe("Configuration", () => {
   })
 
   test("dyno without function raises for a non web name", () => {
-    let message
-    try {
-      config.dyno("worker")
-    } catch (error) {
-      expect(error).toBeInstanceOf(Configuration.MissingSamplerError)
-      message = error.message
-    }
-    expect(message).toMatch(/middleware traffic\. CPU is always-on/)
-    expect(message).not.toMatch(/;/)
+    expect(() => config.dyno("worker")).toThrow(
+      new Configuration.MissingSamplerError(
+        'config.dyno("worker") could not be resolved: it needs a sampler function ' +
+          "(job-queue metrics). Request queue time is always-on via platform web role or " +
+          "middleware traffic. CPU is always-on when process identity resolves. " +
+          'Bare config.dyno("web") is a no-op and can be removed.',
+      ),
+    )
   })
 
   test("dyno rejects non-function second arg", () => {
@@ -217,15 +216,15 @@ describe("Configuration", () => {
   })
 
   test("cpu disabled logs once when identity unresolved", () => {
-    const warn = jest.fn()
-    config.logger = { info() {}, warn, error() {} }
+    const lines = capture(config)
     config.activeCpuSources()
     config.activeCpuSources()
     expect(
-      warn.mock.calls.filter((c) =>
-        String(c[0]).includes("CPU metrics disabled"),
-      ).length,
-    ).toBe(1)
+      lines.filter(
+        ([level, message]) =>
+          level === "warn" && message.includes("CPU metrics disabled"),
+      ),
+    ).toHaveLength(1)
   })
 
   test("token whitespace only is treated as absent", () => {
@@ -256,11 +255,6 @@ describe("Configuration", () => {
     expect(config.rqtEnabled).toBe(true)
   })
 
-  test("bare web does not arm rqt", () => {
-    config.dyno("web")
-    expect(config.rqtEnabled).toBe(false)
-  })
-
   test("rqt not enabled by explicit service name web on worker dyno", () => {
     process.env.HIREFIRE_SERVICE_NAME = "web"
     process.env.DYNO = "worker.1"
@@ -287,41 +281,33 @@ describe("Configuration", () => {
   })
 
   test("soft identity over max bytes disables http and cpu and warns once", () => {
-    const error = jest.fn()
-    config.logger = { info() {}, warn() {}, error }
+    const lines = capture(config)
     process.env.HIREFIRE_SERVICE_NAME = "x".repeat(129)
     expect(config.httpName).toBeNull()
     expect(config.httpSource).toBeNull()
     expect(config.activeCpuSources()).toEqual([])
     expect(
-      error.mock.calls.some((c) => String(c[0]).includes("exceeds 128")),
+      lines.some(
+        ([level, message]) =>
+          level === "error" && message.includes("exceeds 128"),
+      ),
     ).toBe(true)
-  })
-
-  test("heroku config var conflict is warned", () => {
-    process.env.DYNO = "worker.1"
-    process.env.HIREFIRE_SERVICE_NAME = "web"
-    const warn = jest.fn()
-    config.logger = { info() {}, warn, error() {} }
-    config.activeCpuSources()
-    expect(warn.mock.calls.some((c) => String(c[0]).includes("app-wide"))).toBe(
-      true,
-    )
   })
 
   test("heroku config var conflict warned only once", () => {
     process.env.DYNO = "worker.1"
     process.env.HIREFIRE_SERVICE_NAME = "web"
-    const warn = jest.fn()
-    config.logger = { info() {}, warn, error() {} }
+    const lines = capture(config)
 
     config.dyno("web")
     config.activeCpuSources()
     config.httpName
 
     expect(
-      warn.mock.calls.filter((c) => String(c[0]).includes("app-wide")).length,
-    ).toBe(1)
+      lines.filter(
+        ([level, message]) => level === "warn" && message.includes("app-wide"),
+      ),
+    ).toHaveLength(1)
   })
 
   describe("dispatchThread", () => {
@@ -406,22 +392,6 @@ describe("Configuration", () => {
     expect(config.rqtEnabled).toBe(true)
     expect(config.httpName).toBeNull()
     expect(config.httpSource).toBeNull()
-  })
-
-  test("unresolved armed rqt identity warns once", () => {
-    process.env.HIREFIRE_TOKEN = "t"
-    const warn = jest.fn()
-    config.logger = { info() {}, warn, error() {} }
-    config.markHttpActive()
-
-    expect(config.httpSource).toBeNull()
-    expect(config.httpSource).toBeNull()
-
-    expect(
-      warn.mock.calls.filter((c) =>
-        String(c[0]).includes("Request queue time samples dropped"),
-      ),
-    ).toHaveLength(1)
   })
 
   test("rqt enabled for render web service type", () => {

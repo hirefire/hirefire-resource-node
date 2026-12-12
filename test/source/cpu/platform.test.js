@@ -82,20 +82,21 @@ describe("CPU.Usage platform goldens", () => {
     expect(Usage.availableCpus()).toBeCloseTo(2.0, 4)
   })
 
-  test("cedar performance dedicated fingerprint miss falls to nproc", () => {
-    for (const name of CEDAR_DEDICATED) {
+  test.each(CEDAR_DEDICATED)(
+    "cedar %s dedicated fingerprint miss falls to nproc",
+    (name) => {
       process.env.DYNO = "web.1"
-      const body = fixture(`cedar/memory_limit_${name}.txt`)
-      closedWorld({ nproc: NPROC_SENTINEL })
-      Usage.read.mockImplementation((p) =>
-        p === Usage.CEDAR_MEMORY_LIMIT ? body : null,
-      )
+      closedWorld({
+        reads: {
+          [Usage.CEDAR_MEMORY_LIMIT]: fixture(`cedar/memory_limit_${name}.txt`),
+        },
+        nproc: NPROC_SENTINEL,
+      })
 
       expect(Usage.availableCpus()).toBeCloseTo(NPROC_SENTINEL, 4)
       expect(Usage.read).toHaveBeenCalledWith(Usage.CEDAR_MEMORY_LIMIT)
-      jest.restoreAllMocks()
-    }
-  })
+    },
+  )
 
   test("cedar private s and shield s one gib fingerprint no space special case", () => {
     process.env.DYNO = "run.8256"
@@ -197,30 +198,31 @@ describe("CPU.Usage platform goldens", () => {
     expect(Usage.availableCpus()).toBeCloseTo(0.9, 4)
   })
 
-  test("fir parametric unique entitlements", () => {
-    process.env.DYNO = "web-fir-1"
-    for (const [file, expected] of FIR_CPU_MAX) {
+  test.each(FIR_CPU_MAX)(
+    "fir entitlement %s yields %s cpus",
+    (file, expected) => {
+      process.env.DYNO = "web-fir-1"
       closedWorld({
         reads: { [Usage.CGROUP_V2_QUOTA]: fixture(`fir/${file}`) },
         nproc: 96,
       })
 
       expect(Usage.availableCpus()).toBeCloseTo(expected, 4)
-      jest.restoreAllMocks()
-    }
-  })
+    },
+  )
 
   test("fir dyno set with cpu max does not use cedar memory limit", () => {
     process.env.DYNO = "run-nss86zptrv-7fpx8"
     closedWorld({
       reads: {
         [Usage.CGROUP_V2_QUOTA]: fixture("fir/dyno_1c_0_5gb_cpu_max.txt"),
+        [Usage.CEDAR_MEMORY_LIMIT]: fixture("cedar/memory_limit_basic.txt"),
       },
       nproc: 96,
     })
 
-    expect(Usage.read(Usage.CEDAR_MEMORY_LIMIT)).toBeNull()
     expect(Usage.availableCpus()).toBeCloseTo(0.9, 4)
+    expect(Usage.read).not.toHaveBeenCalledWith(Usage.CEDAR_MEMORY_LIMIT)
   })
 
   test("render starter cpu stat usage", () => {
@@ -246,37 +248,29 @@ describe("CPU.Usage platform goldens", () => {
     expect(Usage.availableCpus()).toBeCloseTo(0.15, 4)
   })
 
-  test("render free render cpu count without cgroup", () => {
-    process.env.RENDER = "true"
-    process.env.RENDER_CPU_COUNT = "0.15"
-    closedWorld({ nproc: 8 })
-
-    expect(Usage.availableCpus()).toBeCloseTo(0.15, 4)
-  })
-
-  test("render full plan matrix cpu max", () => {
-    process.env.RENDER = "true"
-    for (const [file, expected] of RENDER_PLAN_MATRIX) {
+  test.each(RENDER_PLAN_MATRIX)(
+    "render plan %s cpu max yields %s cpus",
+    (file, expected) => {
+      process.env.RENDER = "true"
       closedWorld({
         reads: { [Usage.CGROUP_V2_QUOTA]: fixture(`render/${file}`) },
         nproc: 32,
       })
 
       expect(Usage.availableCpus()).toBeCloseTo(expected, 4)
-      jest.restoreAllMocks()
-    }
-  })
+    },
+  )
 
-  test("render cpu count strings without cgroup", () => {
-    process.env.RENDER = "true"
-    for (const [raw, expected] of RENDER_CPU_COUNT_STRINGS) {
+  test.each(RENDER_CPU_COUNT_STRINGS)(
+    "render cpu count %j without cgroup yields %s cpus",
+    (raw, expected) => {
+      process.env.RENDER = "true"
       process.env.RENDER_CPU_COUNT = raw
       closedWorld({ nproc: 32 })
 
       expect(Usage.availableCpus()).toBeCloseTo(expected, 4)
-      jest.restoreAllMocks()
-    }
-  })
+    },
+  )
 
   test("render quota beats misleading render cpu count low", () => {
     process.env.RENDER = "true"
@@ -298,17 +292,5 @@ describe("CPU.Usage platform goldens", () => {
     })
 
     expect(Usage.availableCpus()).toBeCloseTo(0.5, 4)
-  })
-
-  test("render pro ultra cpu max beats host nproc 32", () => {
-    process.env.RENDER = "true"
-    closedWorld({
-      reads: {
-        [Usage.CGROUP_V2_QUOTA]: fixture("render/pro_ultra_cpu_max.txt"),
-      },
-      nproc: 32,
-    })
-
-    expect(Usage.availableCpus()).toBeCloseTo(8.0, 4)
   })
 })

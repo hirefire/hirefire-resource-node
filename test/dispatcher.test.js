@@ -3,10 +3,6 @@ const Dispatcher = require("../src/dispatcher")
 const Session = require("../src/dispatcher/session")
 
 describe("Dispatcher", () => {
-  afterEach(() => {
-    jest.restoreAllMocks()
-  })
-
   test("a dispatcher started inside a request starts its session outside of that request's context", () => {
     const request = new AsyncLocalStorage()
     const seen = []

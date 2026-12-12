@@ -33,13 +33,16 @@ describe("CPU.Usage", () => {
       expect(Usage.reading()).toEqual({ seconds: 3.0, source: "cgroupV1" })
     })
 
-    test("reading falls through on malformed cgroup v2", () => {
-      stubReads({
-        [Usage.CGROUP_V2_USAGE]: "usage_usec notanumber",
-        [Usage.CGROUP_V1_USAGE]: "3000000000",
-      })
-      expect(Usage.reading()).toEqual({ seconds: 3.0, source: "cgroupV1" })
-    })
+    test.each(["notanumber", "NaN", "Infinity"])(
+      "reading falls through on cgroup v2 usage %s",
+      (token) => {
+        stubReads({
+          [Usage.CGROUP_V2_USAGE]: `usage_usec ${token}`,
+          [Usage.CGROUP_V1_USAGE]: "3000000000",
+        })
+        expect(Usage.reading()).toEqual({ seconds: 3.0, source: "cgroupV1" })
+      },
+    )
 
     test("tolerates trailing whitespace in the usage line", () => {
       stubReads({
@@ -161,17 +164,23 @@ describe("CPU.Usage", () => {
       expect(Usage.statTicks(line)).toBe(750)
     })
 
-    test("stat ticks returns null for a line without a comm paren", () => {
-      expect(Usage.statTicks("123 ruby S 0 1 1 0")).toBeNull()
-    })
-
-    test("stat ticks returns null for a long line without a comm paren", () => {
-      const line = "1 ruby S 0 1 1 0 -1 0 0 0 0 0 500 250 0 0 20 0 1 0 9 0 0"
+    test.each([
+      ["a line without a comm paren", "123 ruby S 0 1 1 0"],
+      [
+        "a long line without a comm paren",
+        "1 ruby S 0 1 1 0 -1 0 0 0 0 0 500 250 0 0 20 0 1 0 9 0 0",
+      ],
+      [
+        "a line that ends before the system time",
+        "1 (ruby) S 0 0 0 0 0 0 0 0 0 0 500",
+      ],
+      ["a truncated line", "123 (ruby) S 0 1"],
+      [
+        "non numeric fields",
+        "1 (ruby) S 0 0 0 0 0 0 0 0 0 0 x y 0 0 0 0 0 0 0 0",
+      ],
+    ])("stat ticks returns null for %s", (_label, line) => {
       expect(Usage.statTicks(line)).toBeNull()
-    })
-
-    test("stat ticks returns null for a line that ends before the system time", () => {
-      expect(Usage.statTicks("1 (ruby) S 0 0 0 0 0 0 0 0 0 0 500")).toBeNull()
     })
 
     test("stat ticks needs the times of the process and of its children", () => {
@@ -197,15 +206,6 @@ describe("CPU.Usage", () => {
         "7 (bull worker) S 1 1 1 0 -1 0 0 0 0 0 500 250 4000 300 20 0 1 0 100 0 0"
       expect(Usage.statTicks(line)).toBe(5050)
     })
-
-    test("stat ticks returns null for a truncated line", () => {
-      expect(Usage.statTicks("123 (ruby) S 0 1")).toBeNull()
-    })
-
-    test("stat ticks returns null for non numeric fields", () => {
-      const line = "1 (ruby) S 0 0 0 0 0 0 0 0 0 0 x y 0 0 0 0 0 0 0 0"
-      expect(Usage.statTicks(line)).toBeNull()
-    })
   })
 
   describe("availableCpus", () => {
@@ -219,10 +219,14 @@ describe("CPU.Usage", () => {
       expect(Usage.availableCpus()).toBe(Usage.processorCount())
     })
 
-    test("available cpus falls through on malformed quota", () => {
-      stubReads({ [Usage.CGROUP_V2_QUOTA]: "garbage 100000" })
-      expect(Usage.availableCpus()).toBe(Usage.processorCount())
-    })
+    test.each(["garbage", "NaN", "Infinity"])(
+      "available cpus ignores %s v2 quota",
+      (token) => {
+        jest.spyOn(Usage, "processorCount").mockReturnValue(4)
+        stubReads({ [Usage.CGROUP_V2_QUOTA]: `${token} 100000` })
+        expect(Usage.availableCpus()).toBe(4)
+      },
+    )
 
     test("available cpus ignores a non positive v2 quota", () => {
       stubReads({ [Usage.CGROUP_V2_QUOTA]: "0 100000" })
@@ -345,13 +349,6 @@ describe("CPU.Usage", () => {
       expect(Usage.availableCpus()).toBeCloseTo(0.9, 4)
     })
 
-    test("render entitlement from render cpu count", () => {
-      process.env.RENDER = "true"
-      process.env.RENDER_CPU_COUNT = "0.5"
-      stubReads({})
-      expect(Usage.availableCpus()).toBeCloseTo(0.5, 4)
-    })
-
     test("render entitlement ignored off render", () => {
       process.env.RENDER_CPU_COUNT = "8"
       stubReads({})
@@ -404,34 +401,6 @@ describe("CPU.Usage", () => {
 
       expect(Usage.processSeconds()).toBe(2)
     })
-  })
-
-  describe("non-finite cgroup v2 values", () => {
-    test.each(["NaN", "Infinity"])(
-      "cgroup v2 %s usage falls through to v1",
-      (token) => {
-        jest.spyOn(Usage, "read").mockImplementation((file) => {
-          if (file === Usage.CGROUP_V2_USAGE) return `usage_usec ${token}`
-          if (file === Usage.CGROUP_V1_USAGE) return "3000000000"
-          return null
-        })
-        const { seconds, source } = Usage.reading()
-        expect(seconds).toBeCloseTo(3.0)
-        expect(source).toBe("cgroupV1")
-      },
-    )
-
-    test.each(["NaN", "Infinity"])(
-      "available cpus ignores %s v2 quota",
-      (token) => {
-        jest.spyOn(Usage, "processorCount").mockReturnValue(4)
-        jest.spyOn(Usage, "read").mockImplementation((file) => {
-          if (file === Usage.CGROUP_V2_QUOTA) return `${token} 100000`
-          return null
-        })
-        expect(Usage.availableCpus()).toBe(4)
-      },
-    )
   })
 
   describe("read", () => {

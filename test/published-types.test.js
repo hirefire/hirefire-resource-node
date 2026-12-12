@@ -252,9 +252,11 @@ describe("published declaration export names", () => {
   })
 })
 
-test("the type files declare nothing beside the published modules", () => {
-  const published = new Set(publishedModules().map((mod) => mod.types))
-  published.add(path.join(root, "types", "hirefire.d.ts"))
+describe("published declaration files", () => {
+  test("the type files declare nothing beside the published modules", () => {
+    const published = new Set(publishedModules().map((mod) => mod.types))
+    published.add(path.join(root, "types", "hirefire.d.ts"))
 
-  expect(dtsFiles.filter((file) => !published.has(file))).toEqual([])
+    expect(dtsFiles.filter((file) => !published.has(file))).toEqual([])
+  })
 })

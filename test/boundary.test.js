@@ -1,8 +1,11 @@
 const cluster = require("cluster")
 const https = require("https")
 const nock = require("nock")
+const { version } = require("../package.json")
 const HireFire = require("../src")
+const Dispatcher = require("../src/dispatcher")
 const Session = require("../src/dispatcher/session")
+const { processRequestQueueTime } = require("../src/middleware")
 const Plan = require("../src/plan")
 const { planAdapter } = require("./support")
 
@@ -66,7 +69,7 @@ describe("the client at its boundary", () => {
   })
 
   afterEach(async () => {
-    const stop = HireFire.configuration.dispatcher.stop({ flush: false })
+    const stop = dispatcher().stop({ flush: false })
     await jest.advanceTimersByTimeAsync(10_000)
     await stop
     jest.useRealTimers()
@@ -171,7 +174,6 @@ describe("the client at its boundary", () => {
     })
 
     test("sends the token, a user agent, and JSON on every ingest request", async () => {
-      const { version } = require("../package.json")
       configure()
       await pass(0)
 
@@ -223,7 +225,7 @@ describe("the client at its boundary", () => {
       configure()
       await pass(1)
       HireFire.configuration.buffer.sample("web", "rqt", 12)
-      expect(await HireFire.configuration.dispatcher.stop()).toBe(true)
+      expect(await dispatcher().stop()).toBe(true)
       const sent = requests.length
       await pass(5)
 
@@ -239,7 +241,7 @@ describe("the client at its boundary", () => {
       configure()
       await pass(1)
       HireFire.configuration.buffer.sample("web", "rqt", 12)
-      await HireFire.configuration.dispatcher.stop({ flush: false })
+      await dispatcher().stop({ flush: false })
       await pass(2)
 
       expect(at("ingest")).toEqual([0, 1])
@@ -404,8 +406,6 @@ describe("the client at its boundary", () => {
   })
 
   describe("the wait before the first pass", () => {
-    const { processRequestQueueTime } = require("../src/middleware")
-
     beforeEach(() => {
       wait.restore()
     })
@@ -426,7 +426,6 @@ describe("the client at its boundary", () => {
 
     test("a web process that starts with its first request does not wait", async () => {
       process.env.DYNO = "web.1"
-      HireFire.configuration.logger = { info() {}, warn() {}, error() {} }
       processRequestQueueTime(() => `t=${START - 0.25}`)
       await pass(1)
 
@@ -443,11 +442,8 @@ describe("the client at its boundary", () => {
   })
 
   describe("a process that serves requests", () => {
-    const { processRequestQueueTime } = require("../src/middleware")
-
     test("starts with its first request and reports the time that request waited", async () => {
       process.env.HIREFIRE_SERVICE_NAME = "app"
-      HireFire.configuration.logger = { info() {}, warn() {}, error() {} }
       processRequestQueueTime(() => `t=${START - 0.25}`)
       await pass(1)
 
@@ -521,9 +517,7 @@ describe("the client at its boundary", () => {
 
     test("sends nothing for a request it serves", async () => {
       process.env.DYNO = "run.4821"
-      require("../src/middleware").processRequestQueueTime(
-        () => `t=${START - 0.25}`,
-      )
+      processRequestQueueTime(() => `t=${START - 0.25}`)
       await pass(3)
 
       expect(requests).toEqual([])
@@ -643,7 +637,7 @@ describe("the client at its boundary", () => {
       await pass(0)
       fail = false
       await pass(2)
-      await HireFire.configuration.dispatcher.stop()
+      await dispatcher().stop()
 
       expect(ingested("worker", "jqs")).toEqual({ 1: 3, 2: 3 })
       expect(logged("E")).toEqual(
@@ -737,7 +731,7 @@ describe("the client at its boundary", () => {
     test("a start after a stop asks for the lease again", async () => {
       configure((config) => config.dyno("worker", () => 7))
       await pass(2)
-      await HireFire.configuration.dispatcher.stop()
+      await dispatcher().stop()
       HireFire.boot()
       await pass(1)
 
@@ -746,8 +740,6 @@ describe("the client at its boundary", () => {
   })
 
   describe("a client that the host reset", () => {
-    const { processRequestQueueTime } = require("../src/middleware")
-
     beforeEach(() => {
       process.env.DYNO = "web.1"
     })
@@ -801,8 +793,6 @@ describe("the client at its boundary", () => {
   })
 
   describe("a cluster primary", () => {
-    const { processRequestQueueTime } = require("../src/middleware")
-
     beforeEach(() => {
       process.env.DYNO = "web.1"
     })
@@ -1037,35 +1027,29 @@ describe("the client at its boundary", () => {
     })
 
     test("a stop gives up on a dispatch loop that does not end within the join timeout, and sends nothing more", async () => {
-      const Dispatcher = require("../src/dispatcher")
-      const timeout = Dispatcher.JOIN_TIMEOUT
-      expect(timeout).toBe(5)
-      Dispatcher.JOIN_TIMEOUT = 2
-      try {
-        answers.ingest = () => after(4, [200])
-        configure()
-        await pass(0)
-        HireFire.configuration.buffer.sample("web", "rqt", 80)
+      expect(Dispatcher.JOIN_TIMEOUT).toBe(5)
+      jest.replaceProperty(Dispatcher, "JOIN_TIMEOUT", 2)
+      answers.ingest = () => after(4, [200])
+      configure()
+      await pass(0)
+      HireFire.configuration.buffer.sample("web", "rqt", 80)
 
-        let stopped = false
-        const stop = dispatcher()
-          .stop()
-          .then(() => (stopped = true))
-        await pass(1)
-        expect(stopped).toBe(false)
-        await pass(1)
-        await stop
-        await pass(5)
+      let stopped = false
+      const stop = dispatcher()
+        .stop()
+        .then(() => (stopped = true))
+      await pass(1)
+      expect(stopped).toBe(false)
+      await pass(1)
+      await stop
+      await pass(5)
 
-        expect(at("ingest")).toEqual([0])
-        expect(logged("W")).toEqual([
-          "W [HireFire] The dispatch loop did not stop within 2 seconds. The final flush is skipped.",
-        ])
-        expect(logged("I")[1]).toBe("I [HireFire] Dispatcher stopped.")
-        expect(logged("E")).toEqual([])
-      } finally {
-        Dispatcher.JOIN_TIMEOUT = timeout
-      }
+      expect(at("ingest")).toEqual([0])
+      expect(logged("W")).toEqual([
+        "W [HireFire] The dispatch loop did not stop within 2 seconds. The final flush is skipped.",
+      ])
+      expect(logged("I")[1]).toBe("I [HireFire] Dispatcher stopped.")
+      expect(logged("E")).toEqual([])
     })
 
     test("a stop does not wait for a sampler that does not return", async () => {
@@ -1218,7 +1202,7 @@ describe("the client at its boundary", () => {
         ])
       configure()
       await pass(3)
-      await HireFire.configuration.dispatcher.stop()
+      await dispatcher().stop()
 
       expect(jobQueueLatency.mock.calls).toEqual([["default", "mailer", {}]])
       expect(Object.values(ingested("worker", "jql"))).toEqual([4.2])
@@ -1269,7 +1253,7 @@ describe("the client at its boundary", () => {
         )
       configure()
       await pass(4)
-      await HireFire.configuration.dispatcher.stop()
+      await dispatcher().stop()
 
       expect(new Set(Object.values(ingested("worker", "jqs")))).toEqual(
         new Set([6]),

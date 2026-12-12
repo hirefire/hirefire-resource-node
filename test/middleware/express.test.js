@@ -1,5 +1,5 @@
 const request = require("supertest")
-const { local } = require("../support")
+const { freezeDate, local } = require("../support")
 const express = require("express")
 const HireFireMiddlewareExpress = require("../../src/middleware/express")
 const HireFire = require("../../src")
@@ -29,8 +29,7 @@ describe("Express", () => {
 
   test("samples the web request and starts the dispatcher", async () => {
     process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
-    const second = Math.floor(Date.now() / 1000)
-    jest.spyOn(Date, "now").mockReturnValue(second * 1000)
+    const second = freezeDate()
     process.env.DYNO = "web.1"
 
     const response = await request(await local(app))
@@ -47,8 +46,7 @@ describe("Express", () => {
 
   test("falls back to X-Queue-Start when X-Request-Start is absent", async () => {
     process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
-    const second = Math.floor(Date.now() / 1000)
-    jest.spyOn(Date, "now").mockReturnValue(second * 1000)
+    const second = freezeDate()
     process.env.DYNO = "web.1"
 
     const response = await request(await local(app))
@@ -63,8 +61,7 @@ describe("Express", () => {
 
   test("prefers X-Request-Start over X-Queue-Start", async () => {
     process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
-    const second = Math.floor(Date.now() / 1000)
-    jest.spyOn(Date, "now").mockReturnValue(second * 1000)
+    const second = freezeDate()
     process.env.DYNO = "web.1"
 
     const response = await request(await local(app))
@@ -80,8 +77,7 @@ describe("Express", () => {
 
   test("measures a request once when mounted twice", async () => {
     process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
-    const second = Math.floor(Date.now() / 1000)
-    jest.spyOn(Date, "now").mockReturnValue(second * 1000)
+    const second = freezeDate()
     process.env.DYNO = "web.1"
 
     const doubleApp = express()

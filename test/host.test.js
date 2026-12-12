@@ -1,10 +1,9 @@
 const cluster = require("cluster")
-const http = require("http")
 const path = require("path")
 const { execFile } = require("child_process")
 const { Worker } = require("worker_threads")
 const Host = require("../src/host")
-const { fromClient } = require("./support")
+const { fromClient, local } = require("./support")
 
 function run(...args) {
   return runFixture("report.js", ...args)
@@ -245,7 +244,7 @@ describe("Host", () => {
     async function runAgainstServer(name, variables = {}) {
       const paths = new Set()
       const leases = new Set()
-      const server = http.createServer((request, response) => {
+      const server = await local((request, response) => {
         if (fromClient(request)) {
           paths.add(request.url)
           if (request.url === "/metrics/lease") {
@@ -266,7 +265,6 @@ describe("Host", () => {
           )
         })
       })
-      await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
 
       const outcome = await new Promise((resolve) => {
         execFile(
@@ -285,8 +283,6 @@ describe("Host", () => {
           (error) => resolve(error ? error.signal || error.code : 0),
         )
       })
-      server.closeAllConnections()
-      await new Promise((resolve) => server.close(resolve))
       return { outcome, paths: [...paths].sort(), leases: leases.size }
     }
 
@@ -308,7 +304,7 @@ describe("Host", () => {
 
     async function runBlocked(env = {}) {
       const arrivals = []
-      const server = http.createServer((request, response) => {
+      const server = await local((request, response) => {
         let body = ""
         request.on("data", (chunk) => (body += chunk))
         request.on("end", () => {
@@ -318,7 +314,6 @@ describe("Host", () => {
           response.end()
         })
       })
-      await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
 
       const [from, to] = await new Promise((resolve, reject) => {
         execFile(
@@ -340,8 +335,6 @@ describe("Host", () => {
               : resolve(stdout.trim().split(" ").map(Number)),
         )
       })
-      server.closeAllConnections()
-      await new Promise((resolve) => server.close(resolve))
 
       return {
         during: arrivals.filter(({ at }) => at >= from && at < to),
@@ -379,7 +372,7 @@ describe("Host", () => {
 
     test("proxy variables of the environment are not followed", async () => {
       const proxied = []
-      const proxy = http.createServer((request, response) => {
+      const proxy = await local((request, response) => {
         if (fromClient(request)) proxied.push(request.url)
         response.writeHead(502).end()
       })
@@ -387,7 +380,6 @@ describe("Host", () => {
         proxied.push(request.url)
         socket.end("HTTP/1.1 502 Bad Gateway\r\n\r\n")
       })
-      await new Promise((resolve) => proxy.listen(0, "127.0.0.1", resolve))
       const url = `http://127.0.0.1:${proxy.address().port}`
 
       const result = await runAgainstServer("request.js", {
@@ -399,8 +391,6 @@ describe("Host", () => {
         https_proxy: url,
         all_proxy: url,
       })
-      proxy.closeAllConnections()
-      await new Promise((resolve) => proxy.close(resolve))
 
       expect(result).toEqual({
         outcome: 0,

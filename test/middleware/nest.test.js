@@ -1,5 +1,6 @@
 require("reflect-metadata")
 const request = require("supertest")
+const { freezeDate } = require("../support")
 const { NestFactory } = require("@nestjs/core")
 const { Module } = require("@nestjs/common")
 const HireFireMiddlewareExpress = require("../../src/middleware/express")
@@ -30,8 +31,7 @@ describe("Nest", () => {
 
   test("samples the web request and starts the dispatcher", async () => {
     process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
-    const second = Math.floor(Date.now() / 1000)
-    jest.spyOn(Date, "now").mockReturnValue(second * 1000)
+    const second = freezeDate()
     process.env.DYNO = "web.1"
 
     await request(app.getHttpServer())
@@ -55,8 +55,7 @@ describe("Nest", () => {
 
   test("falls back to X-Queue-Start when X-Request-Start is absent", async () => {
     process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
-    const second = Math.floor(Date.now() / 1000)
-    jest.spyOn(Date, "now").mockReturnValue(second * 1000)
+    const second = freezeDate()
     process.env.DYNO = "web.1"
 
     await request(app.getHttpServer())

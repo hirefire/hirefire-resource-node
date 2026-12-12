@@ -29,48 +29,50 @@ function matchesPrefix(file, prefix) {
   return new RegExp(prefix).test(file)
 }
 
-test("every test/macro test.js is claimed by an integrations test prefix", () => {
-  const files = walkTests(
-    path.join(root, "test", "macro"),
-    "test/macro",
-  ).filter((file) => !file.startsWith("test/macro/helpers/"))
-  const prefixes = integrationPrefixes()
-  const orphans = files.filter(
-    (file) => !prefixes.some((prefix) => matchesPrefix(file, prefix)),
-  )
-  expect(orphans).toEqual([])
-})
+describe("matrix coverage", () => {
+  test("every test/macro test.js is claimed by an integrations test prefix", () => {
+    const files = walkTests(
+      path.join(root, "test", "macro"),
+      "test/macro",
+    ).filter((file) => !file.startsWith("test/macro/helpers/"))
+    const prefixes = integrationPrefixes()
+    const orphans = files.filter(
+      (file) => !prefixes.some((prefix) => matchesPrefix(file, prefix)),
+    )
+    expect(orphans).toEqual([])
+  })
 
-test("each test file matches at most one integration prefix", () => {
-  const files = walkTests(path.join(root, "test"), "test")
-  const prefixes = integrationPrefixes()
-  const overlaps = []
-  for (const file of files) {
-    const hits = prefixes.filter((prefix) => matchesPrefix(file, prefix))
-    if (hits.length > 1) overlaps.push({ file, hits })
-  }
-  expect(overlaps).toEqual([])
-})
+  test("each test file matches at most one integration prefix", () => {
+    const files = walkTests(path.join(root, "test"), "test")
+    const prefixes = integrationPrefixes()
+    const overlaps = []
+    for (const file of files) {
+      const hits = prefixes.filter((prefix) => matchesPrefix(file, prefix))
+      if (hits.length > 1) overlaps.push({ file, hits })
+    }
+    expect(overlaps).toEqual([])
+  })
 
-test("classic bull prefix does not match bullmq tests", () => {
-  const bull = matrix.integrations.find(
-    (entry) => entry.package === "bull",
-  ).test
-  const files = walkTests(path.join(root, "test", "macro"), "test/macro")
-  const bullmqFiles = files.filter((file) => file.includes("/bullmq"))
-  expect(bullmqFiles.length).toBeGreaterThan(0)
-  for (const file of bullmqFiles) {
-    expect(matchesPrefix(file, bull)).toBe(false)
-  }
-})
+  test("classic bull prefix does not match bullmq tests", () => {
+    const bull = matrix.integrations.find(
+      (entry) => entry.package === "bull",
+    ).test
+    const files = walkTests(path.join(root, "test", "macro"), "test/macro")
+    const bullmqFiles = files.filter((file) => file.includes("/bullmq"))
+    expect(bullmqFiles.length).toBeGreaterThan(0)
+    for (const file of bullmqFiles) {
+      expect(matchesPrefix(file, bull)).toBe(false)
+    }
+  })
 
-test("test/macro/bull without a trailing slash would overlap bullmq", () => {
-  expect(
-    matchesPrefix("test/macro/bullmq/bullmq.test.js", "test/macro/bull"),
-  ).toBe(true)
-  expect(
-    matchesPrefix("test/macro/bullmq/bullmq.test.js", "test/macro/bull/"),
-  ).toBe(false)
+  test("test/macro/bull without a trailing slash would overlap bullmq", () => {
+    expect(
+      matchesPrefix("test/macro/bullmq/bullmq.test.js", "test/macro/bull"),
+    ).toBe(true)
+    expect(
+      matchesPrefix("test/macro/bullmq/bullmq.test.js", "test/macro/bull/"),
+    ).toBe(false)
+  })
 })
 
 const SIZE_ONLY = new Set(["bullmq", "bull"])
@@ -112,97 +114,99 @@ function matchesPackage(pkg, line) {
   return false
 }
 
-test("README setup and development match the ship contract", () => {
-  const readme = fs.readFileSync(path.join(root, "README.md"), "utf8")
-  expect(readme).toMatch(/HireFire UI/)
-  expect(readme).toMatch(/Older versions may still work/)
-  expect(readme).not.toMatch(/Render/)
-  expect(readme).not.toMatch(/\bHIREFIRE_TOKEN\b/)
-  for (const token of ["Docker", "mise", "bin/setup", "bin/services"]) {
-    expect(readme).toContain(token)
-  }
-  expect(readme).toMatch(/On `master`/)
-  expect(readme).toContain("2.0.0-rc.1")
-  expect(readme).toContain("2.0.1-rc.0")
-})
+describe("README contract", () => {
+  test("README setup and development match the ship contract", () => {
+    const readme = fs.readFileSync(path.join(root, "README.md"), "utf8")
+    expect(readme).toMatch(/HireFire UI/)
+    expect(readme).toMatch(/Older versions may still work/)
+    expect(readme).not.toMatch(/Render/)
+    expect(readme).not.toMatch(/\bHIREFIRE_TOKEN\b/)
+    for (const token of ["Docker", "mise", "bin/setup", "bin/services"]) {
+      expect(readme).toContain(token)
+    }
+    expect(readme).toMatch(/On `master`/)
+    expect(readme).toContain("2.0.0-rc.1")
+    expect(readme).toContain("2.0.1-rc.0")
+  })
 
-test("README has no fenced matcher or install recipe", () => {
-  const readme = fs.readFileSync(path.join(root, "README.md"), "utf8")
-  expect(readme).not.toMatch(
-    /```[\s\S]*?(matcher\s*:|runtime\s*:\s*["']nodejs["']|HIREFIRE_TOKEN|export const config)[\s\S]*?```/,
-  )
-  const afterDocs = readme.split("**Documentation:**")[1]
-  expect(afterDocs).toBeDefined()
-  const beforeDev = afterDocs.split("## Development")[0]
-  expect(beforeDev).not.toMatch(/```/)
-})
-
-test("README runtime floor matches engines.node and matrix.node", () => {
-  const pkg = JSON.parse(
-    fs.readFileSync(path.join(root, "package.json"), "utf8"),
-  )
-  const engineFloor = pkg.engines.node.match(/\d+/)[0]
-  const matrixFloor = Math.min(...matrix.node)
-  expect(String(matrixFloor)).toBe(engineFloor)
-  expect(readmeSection("Supported runtimes")).toEqual([
-    `Node.js ${engineFloor}+`,
-  ])
-})
-
-test("every matrix integration is in the README and the README has no extras", () => {
-  const bullets = [
-    ...readmeSection("Supported web frameworks"),
-    ...readmeSection("Supported worker libraries"),
-  ]
-  const entries = matrix.integrations.filter(
-    (entry) => entry.package !== "core",
-  )
-  const used = new Set()
-  for (const entry of entries) {
-    const majors = entry.majors.filter((major) => major != null)
-    const min = Math.min(...majors)
-    const max = Math.max(...majors)
-    const line = bullets.find((item) => matchesPackage(entry.package, item))
-    expect(line).toBeDefined()
-    used.add(line)
-    const excluded = matrix.excludes.filter(
-      (item) => item.package === entry.package,
+  test("README has no fenced matcher or install recipe", () => {
+    const readme = fs.readFileSync(path.join(root, "README.md"), "utf8")
+    expect(readme).not.toMatch(
+      /```[\s\S]*?(matcher\s*:|runtime\s*:\s*["']nodejs["']|HIREFIRE_TOKEN|export const config)[\s\S]*?```/,
     )
-    if (excluded.length) {
-      expect(line).toMatch(new RegExp(`${min} to ${max}`))
-      const blockedNodes = new Set(excluded.map((item) => item.node))
-      const requiredNode = Math.min(
-        ...matrix.node.filter((node) => !blockedNodes.has(node)),
+    const afterDocs = readme.split("**Documentation:**")[1]
+    expect(afterDocs).toBeDefined()
+    const beforeDev = afterDocs.split("## Development")[0]
+    expect(beforeDev).not.toMatch(/```/)
+  })
+
+  test("README runtime floor matches engines.node and matrix.node", () => {
+    const pkg = JSON.parse(
+      fs.readFileSync(path.join(root, "package.json"), "utf8"),
+    )
+    const engineFloor = pkg.engines.node.match(/\d+/)[0]
+    const matrixFloor = Math.min(...matrix.node)
+    expect(String(matrixFloor)).toBe(engineFloor)
+    expect(readmeSection("Supported runtimes")).toEqual([
+      `Node.js ${engineFloor}+`,
+    ])
+  })
+
+  test("every matrix integration is in the README and the README has no extras", () => {
+    const bullets = [
+      ...readmeSection("Supported web frameworks"),
+      ...readmeSection("Supported worker libraries"),
+    ]
+    const entries = matrix.integrations.filter(
+      (entry) => entry.package !== "core",
+    )
+    const used = new Set()
+    for (const entry of entries) {
+      const majors = entry.majors.filter((major) => major != null)
+      const min = Math.min(...majors)
+      const max = Math.max(...majors)
+      const line = bullets.find((item) => matchesPackage(entry.package, item))
+      expect(line).toBeDefined()
+      used.add(line)
+      const excluded = matrix.excludes.filter(
+        (item) => item.package === entry.package,
       )
-      const majorsNeedingNewerNode = [
-        ...new Set(excluded.map((item) => item.major)),
-      ].sort((a, b) => a - b)
-      expect(line).toMatch(
-        new RegExp(
-          `versions ${majorsNeedingNewerNode.join(
-            " and ",
-          )} require Node\\.js ${requiredNode}\\+`,
-          "i",
-        ),
-      )
-    } else {
-      expect(line).toMatch(new RegExp(`${min}(\\.\\d+)?\\+`))
+      if (excluded.length) {
+        expect(line).toMatch(new RegExp(`${min} to ${max}`))
+        const blockedNodes = new Set(excluded.map((item) => item.node))
+        const requiredNode = Math.min(
+          ...matrix.node.filter((node) => !blockedNodes.has(node)),
+        )
+        const majorsNeedingNewerNode = [
+          ...new Set(excluded.map((item) => item.major)),
+        ].sort((a, b) => a - b)
+        expect(line).toMatch(
+          new RegExp(
+            `versions ${majorsNeedingNewerNode.join(
+              " and ",
+            )} require Node\\.js ${requiredNode}\\+`,
+            "i",
+          ),
+        )
+      } else {
+        expect(line).toMatch(new RegExp(`${min}(\\.\\d+)?\\+`))
+      }
+      if (SIZE_ONLY.has(entry.package)) {
+        expect(line).toMatch(/size only, no job queue latency/)
+        expect(line).toMatch(/ioredis/)
+      } else {
+        expect(line).not.toMatch(/size only/)
+      }
+      if (entry.package === "pg-boss") {
+        expect(line).toMatch(/needs the `pg` package/)
+      }
+      if (NODE_RUNTIME_ONLY.has(entry.package)) {
+        expect(line).toMatch(/not Edge/)
+        expect(line).toMatch(/15\.5\+/)
+        expect(line).toMatch(/proxy\.ts/)
+        expect(line).not.toMatch(/Next\.js 14\+ with a Node/)
+      }
     }
-    if (SIZE_ONLY.has(entry.package)) {
-      expect(line).toMatch(/size only, no job queue latency/)
-      expect(line).toMatch(/ioredis/)
-    } else {
-      expect(line).not.toMatch(/size only/)
-    }
-    if (entry.package === "pg-boss") {
-      expect(line).toMatch(/needs the `pg` package/)
-    }
-    if (NODE_RUNTIME_ONLY.has(entry.package)) {
-      expect(line).toMatch(/not Edge/)
-      expect(line).toMatch(/15\.5\+/)
-      expect(line).toMatch(/proxy\.ts/)
-      expect(line).not.toMatch(/Next\.js 14\+ with a Node/)
-    }
-  }
-  expect([...used].sort()).toEqual([...bullets].sort())
+    expect([...used].sort()).toEqual([...bullets].sort())
+  })
 })

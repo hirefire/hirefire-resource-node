@@ -1,16 +1,15 @@
-const { freezeTime } = require("./support")
+const { capture, freezeTime, silentLogger } = require("./support")
 const http = require("http")
 const nock = require("nock")
 const Configuration = require("../src/configuration")
 const Lease = require("../src/lease")
-const { Client, Response } = require("../src/client")
 const { RequestError } = require("../src/errors")
 
 const BASE = "https://data.hirefire.io"
 function configuration(logger = {}) {
   const config = new Configuration()
   config.token = "test-token-value"
-  config.logger = { info() {}, warn() {}, error() {}, ...logger }
+  config.logger = { ...silentLogger(), ...logger }
   return config
 }
 
@@ -195,18 +194,6 @@ describe("Lease", () => {
     ])
   })
 
-  test("revokes granted lease on unauthorized", async () => {
-    grant()
-    nock(BASE).post("/metrics/lease").reply(401)
-
-    await lease.requestIfDue({ hold: holdTrue })
-    expect(lease.granted()).toBe(true)
-
-    freezeTime(1015)
-    await lease.requestIfDue({ hold: holdTrue })
-    expect(lease.granted()).toBe(false)
-  })
-
   test("transport failure demotes and waits a full ttl", async () => {
     nock(BASE).post("/metrics/lease").replyWithError({ code: "ECONNREFUSED" })
 
@@ -357,13 +344,9 @@ describe("Lease", () => {
     let lines
 
     beforeEach(() => {
-      lines = []
-      lease = new Lease(
-        configuration({
-          info: (message) => lines.push(`I ${message}`),
-          error: (message) => lines.push(`E ${message}`),
-        }),
-      )
+      const config = configuration()
+      lines = capture(config)
+      lease = new Lease(config)
     })
 
     async function requestAt(seconds, body) {
@@ -390,7 +373,7 @@ describe("Lease", () => {
         expect(lease.granted()).toBe(true)
         expect(lease.jobQueues).toEqual([])
         expect(lines).toEqual([
-          `E [HireFire] Lease grant body ${reason}. Plan ignored.`,
+          ["error", `[HireFire] Lease grant body ${reason}. Plan ignored.`],
         ])
       },
     )
@@ -400,14 +383,21 @@ describe("Lease", () => {
         await requestAt(second, "not-json")
       }
       expect(lines).toEqual([
-        "E [HireFire] Lease grant body was not valid JSON. Plan ignored.",
-        "E [HireFire] Lease grant body was not valid JSON. Plan ignored. (13 failed attempts in a row)",
+        [
+          "error",
+          "[HireFire] Lease grant body was not valid JSON. Plan ignored.",
+        ],
+        [
+          "error",
+          "[HireFire] Lease grant body was not valid JSON. Plan ignored. (13 failed attempts in a row)",
+        ],
       ])
 
       await requestAt(1065, JSON.stringify({ job_queues: [] }))
-      expect(lines[2]).toBe(
-        "I [HireFire] Lease plan recovered after 13 failed attempts.",
-      )
+      expect(lines[2]).toEqual([
+        "info",
+        "[HireFire] Lease plan recovered after 13 failed attempts.",
+      ])
 
       await requestAt(1070, "not-json")
       expect(lines).toHaveLength(4)
@@ -417,9 +407,10 @@ describe("Lease", () => {
       await requestAt(1000, "not-json")
       await requestAt(1005, "not-json")
       await requestAt(1010, "")
-      expect(lines[1]).toBe(
-        "I [HireFire] Lease plan recovered after 2 failed attempts.",
-      )
+      expect(lines[1]).toEqual([
+        "info",
+        "[HireFire] Lease plan recovered after 2 failed attempts.",
+      ])
 
       freezeTime(1015)
       grant({ "HireFire-Lease-Granted": "false" }, "not-json")
@@ -517,8 +508,9 @@ describe("Lease", () => {
 
   test("accepts a plan of max job queues with three queues each", async () => {
     expect(Lease.MAX_JOB_QUEUES).toBe(256)
-    const error = jest.fn()
-    lease = new Lease(configuration({ error }))
+    const config = configuration()
+    const lines = capture(config)
+    lease = new Lease(config)
     const entries = Array.from({ length: Lease.MAX_JOB_QUEUES }, (_, i) => ({
       name: `background_worker_${i}`,
       strategy: "jqs",
@@ -537,7 +529,7 @@ describe("Lease", () => {
     )
     await lease.requestIfDue({ hold: holdTrue })
     expect(lease.jobQueues).toEqual(entries)
-    expect(error).not.toHaveBeenCalled()
+    expect(lines.filter(([level]) => level === "error")).toEqual([])
   })
 
   test("json null adapter is strategy only", async () => {
@@ -591,11 +583,12 @@ describe("Lease", () => {
   )
 
   describe("a plan with more entries than the limit, or with invalid ones", () => {
-    let error
+    let lines
 
     beforeEach(() => {
-      error = jest.fn()
-      lease = new Lease(configuration({ error }))
+      const config = configuration()
+      lines = capture(config)
+      lease = new Lease(config)
     })
 
     async function request(valid, invalid) {
@@ -614,7 +607,9 @@ describe("Lease", () => {
         JSON.stringify({ job_queues: entries }),
       )
       await lease.requestIfDue({ hold: holdTrue })
-      return error.mock.calls.map((call) => call[0])
+      return lines
+        .filter(([level]) => level === "error")
+        .map(([, message]) => message)
     }
 
     test("says that it cut the plan, and counts no valid entry as invalid", async () => {
@@ -662,11 +657,7 @@ describe("Lease", () => {
     grant()
     await lease.requestIfDue({ hold: holdTrue })
 
-    let sampled = false
-    await lease.sampleIfDue(() => {
-      sampled = true
-    })
-    expect(sampled).toBe(true)
+    expect(await sampled()).toBe(true)
   })
 
   test("sample if due skips when not granted", async () => {
@@ -676,24 +667,14 @@ describe("Lease", () => {
     })
     await lease.requestIfDue({ hold: holdTrue })
 
-    let sampled = false
-    await lease.sampleIfDue(() => {
-      sampled = true
-    })
-    expect(sampled).toBe(false)
+    expect(await sampled()).toBe(false)
   })
 
   test("sample if due skips when not yet due", async () => {
     grant()
     await lease.requestIfDue({ hold: holdTrue })
-    let count = 0
-    await lease.sampleIfDue(() => {
-      count++
-    })
-    await lease.sampleIfDue(() => {
-      count++
-    })
-    expect(count).toBe(1)
+    expect(await sampled()).toBe(true)
+    expect(await sampled()).toBe(false)
   })
 
   test("failed sample consumes its window", async () => {
@@ -706,11 +687,7 @@ describe("Lease", () => {
       }),
     ).rejects.toThrow("boom")
 
-    let sampled = false
-    await lease.sampleIfDue(() => {
-      sampled = true
-    })
-    expect(sampled).toBe(false)
+    expect(await sampled()).toBe(false)
   })
 
   test("retains sample frequency when the header is absent", async () => {

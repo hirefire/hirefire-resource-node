@@ -78,6 +78,42 @@ function freezeTime(seconds) {
   jest.spyOn(performance, "now").mockReturnValue(seconds * 1000)
 }
 
+function freezeDate(seconds = Math.floor(Date.now() / 1000)) {
+  jest.spyOn(Date, "now").mockReturnValue(seconds * 1000)
+  return seconds
+}
+
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+async function until(condition, { timeout = 5000, interval = 10 } = {}) {
+  const deadline = Date.now() + timeout
+  while (!(await condition())) {
+    if (Date.now() > deadline) throw new Error("condition not met in time")
+    await wait(interval)
+  }
+}
+
+async function withEnv(overrides, fn) {
+  const keys = Object.keys(overrides)
+  const previous = {}
+  for (const key of keys) {
+    previous[key] = process.env[key]
+    const value = overrides[key]
+    if (value === undefined || value === null) delete process.env[key]
+    else process.env[key] = value
+  }
+  try {
+    return await fn()
+  } finally {
+    for (const key of keys) {
+      if (previous[key] === undefined) delete process.env[key]
+      else process.env[key] = previous[key]
+    }
+  }
+}
+
 const originalReset = HireFire.reset.bind(HireFire)
 HireFire.reset = async function resetWithSilentLogger(...args) {
   const result = await originalReset(...args)
@@ -128,14 +164,22 @@ afterAll(() => {
 afterEach(async () => {
   await closeServers()
   await closeOpenHandles()
-  await resetState()
+  if (skipGlobalReset) {
+    await HireFire.reset()
+  } else {
+    await resetState()
+  }
 })
 
 module.exports = {
   silentLogger,
   freezeTime,
+  freezeDate,
   local,
   fromClient,
   planAdapter,
   capture,
+  wait,
+  until,
+  withEnv,
 }

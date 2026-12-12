@@ -1,3 +1,5 @@
+const nock = require("nock")
+const { freezeTime, silentLogger } = require("./support")
 const HireFire = require("../src/hirefire")
 const Configuration = require("../src/configuration")
 const Dispatcher = require("../src/dispatcher")
@@ -7,6 +9,13 @@ describe("HireFire", () => {
 
   function createHireFire() {
     const hirefire = new HireFire()
+    const reset = hirefire.reset.bind(hirefire)
+    hirefire.reset = () => {
+      const stopped = reset()
+      hirefire.configuration.logger = silentLogger()
+      return stopped
+    }
+    hirefire.configuration.logger = silentLogger()
     instances.push(hirefire)
     return hirefire
   }
@@ -118,7 +127,6 @@ describe("HireFire", () => {
 
   test("reset stops dispatcher and replaces configuration", async () => {
     const hirefire = createHireFire()
-    hirefire.configuration.logger = { info() {}, warn() {}, error() {} }
     process.env.DYNO = "web.1"
     const stop = jest.spyOn(hirefire.configuration.dispatcher, "stop")
     const previous = hirefire.configuration
@@ -130,8 +138,6 @@ describe("HireFire", () => {
   })
 
   test("reset final-flushes old configuration buffer after swap", async () => {
-    const nock = require("nock")
-    const { freezeTime } = require("./support")
     process.env.HIREFIRE_TOKEN = "test-token-value"
     nock("https://data.hirefire.io")
       .persist()
@@ -149,8 +155,7 @@ describe("HireFire", () => {
       })
 
     const hirefire = createHireFire()
-    hirefire.configuration.logger = { info() {}, warn() {}, error() {} }
-    hirefire.configure((config) => {
+    hirefire.configure(() => {
       process.env.DYNO = "web.1"
     })
     const previous = hirefire.configuration
@@ -170,11 +175,9 @@ describe("HireFire", () => {
 
   test("reset answers whether it stopped a client that ran", async () => {
     const hirefire = createHireFire()
-    hirefire.configuration.logger = null
     expect(await hirefire.reset()).toBe(false)
 
     hirefire.configure((config) => {
-      config.logger = null
       config.token = "test-token-value"
     })
     expect(await hirefire.reset()).toBe(true)
@@ -183,7 +186,6 @@ describe("HireFire", () => {
 
   test("reset is swap then stop", async () => {
     const hirefire = createHireFire()
-    hirefire.configuration.logger = { info() {}, warn() {}, error() {} }
     const previous = hirefire.configuration
     const stop = jest.fn(async () => true)
     previous._dispatcher = {

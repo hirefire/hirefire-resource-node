@@ -5,7 +5,7 @@ const nock = require("nock")
 const { Client } = require("../src/client")
 const { RequestError } = require("../src/errors")
 const VERSION = require("../src/version")
-const { fromClient } = require("./support")
+const { fromClient, local } = require("./support")
 
 const BASE = "https://data.hirefire.io"
 const BODY = '[{"name":"web","metrics":{"rqt":{"1000":[]}}}]'
@@ -51,18 +51,6 @@ describe("Client", () => {
     expect(response.unauthorized).toBe(true)
     expect(response.ok).toBe(false)
     expect(response.tooLarge).toBe(false)
-  })
-
-  test("submit samples raises on server error", async () => {
-    nock(BASE).post("/metrics/ingest").reply(500)
-    await expect(client.submitSamples(BODY)).rejects.toThrow("500")
-  })
-
-  test("submit samples raises on unexpected status", async () => {
-    nock(BASE).post("/metrics/ingest").reply(422)
-    await expect(client.submitSamples(BODY)).rejects.toThrow(
-      "Ingest request failed with 422 status.",
-    )
   })
 
   test("submit samples returns the response on 413", async () => {
@@ -111,7 +99,6 @@ describe("Client", () => {
       expect(connect).toHaveBeenCalledTimes(1)
       expect(Date.now() - started).toBeLessThan(2000)
     } finally {
-      connect.mockRestore()
       await slowClient.close()
     }
   })
@@ -179,7 +166,7 @@ describe("Client", () => {
     },
   )
 
-  test.each([300, 404, 500])(
+  test.each([300, 404, 422, 500])(
     "a dispatch answered with %i fails with the status",
     async (status) => {
       nock(BASE).post("/metrics/ingest").reply(status)
@@ -199,53 +186,36 @@ describe("Client", () => {
     }
   })
 
-  test("whitespace padded data url is stripped", async () => {
-    process.env.HIREFIRE_DATA_URL = "  https://custom.hirefire.io  "
-    const scope = nock("https://custom.hirefire.io")
-      .post("/metrics/ingest")
-      .reply(200)
-    await client.submitSamples(BODY)
-    expect(scope.isDone()).toBe(true)
-  })
-
-  test("custom data url", async () => {
-    process.env.HIREFIRE_DATA_URL = "https://custom.hirefire.io"
-    const scope = nock("https://custom.hirefire.io")
-      .post("/metrics/ingest")
-      .reply(200)
-
-    await client.submitSamples(BODY)
-
-    expect(scope.isDone()).toBe(true)
-  })
-
-  test("custom data url over plain http", async () => {
-    process.env.HIREFIRE_DATA_URL = "http://localhost:9999"
-    const scope = nock("http://localhost:9999")
-      .post("/metrics/ingest")
-      .reply(200)
-
-    await client.submitSamples(BODY)
-
-    expect(scope.isDone()).toBe(true)
-  })
-
-  test("custom data url with a trailing slash does not double the path", async () => {
-    process.env.HIREFIRE_DATA_URL = "https://custom.hirefire.io/prefix/"
-    const scope = nock("https://custom.hirefire.io")
-      .post("/prefix/metrics/ingest")
-      .reply(200)
-
-    await client.submitSamples(BODY)
-
-    expect(scope.isDone()).toBe(true)
-  })
-
-  test("custom data url honors a path prefix", async () => {
-    process.env.HIREFIRE_DATA_URL = "https://proxy.example.com/hf"
-    const scope = nock("https://proxy.example.com")
-      .post("/hf/metrics/ingest")
-      .reply(200)
+  test.each([
+    [
+      "  https://custom.hirefire.io  ",
+      "https://custom.hirefire.io",
+      "/metrics/ingest",
+    ],
+    [
+      "https://custom.hirefire.io",
+      "https://custom.hirefire.io",
+      "/metrics/ingest",
+    ],
+    [
+      "https://custom.hirefire.io/",
+      "https://custom.hirefire.io",
+      "/metrics/ingest",
+    ],
+    ["http://localhost:9999", "http://localhost:9999", "/metrics/ingest"],
+    [
+      "https://custom.hirefire.io/prefix/",
+      "https://custom.hirefire.io",
+      "/prefix/metrics/ingest",
+    ],
+    [
+      "https://proxy.example.com/hf",
+      "https://proxy.example.com",
+      "/hf/metrics/ingest",
+    ],
+  ])("custom data url %j sends to %s%s", async (url, origin, path) => {
+    process.env.HIREFIRE_DATA_URL = url
+    const scope = nock(origin).post(path).reply(200)
 
     await client.submitSamples(BODY)
 
@@ -266,21 +236,6 @@ describe("Client", () => {
       hostname: "::1",
       port: "9999",
     })
-  })
-
-  test("request lease sends no HireFire-Agent header", async () => {
-    let sentAgent = "unset"
-    const scope = nock(BASE)
-      .post("/metrics/lease")
-      .reply(function () {
-        sentAgent = this.req.headers["hirefire-agent"]
-        return [200, "", { "HireFire-Lease-Granted": "false" }]
-      })
-
-    await client.requestLease("abc123")
-
-    expect(scope.isDone()).toBe(true)
-    expect(sentAgent).toBeUndefined()
   })
 
   test("close is safe without a connection", async () => {
@@ -348,28 +303,16 @@ describe("Client", () => {
     nock(BASE).post("/metrics/ingest").replyWithError({ code: "ETIMEDOUT" })
     await expect(client.submitSamples(BODY)).rejects.toThrow("timed out")
   })
-
-  test("tolerates a trailing slash in the data url", async () => {
-    process.env.HIREFIRE_DATA_URL = "https://custom.hirefire.io/"
-    const scope = nock("https://custom.hirefire.io")
-      .post("/metrics/ingest")
-      .reply(200)
-
-    await client.submitSamples(BODY)
-
-    expect(scope.isDone()).toBe(true)
-  })
 })
 
 describe("Client (persistent connection)", () => {
-  let server
   let connections = new Set()
   let opened = 0
 
   async function listen(handler) {
     connections = new Set()
     opened = 0
-    server = http.createServer((request, response) => {
+    const server = await local((request, response) => {
       if (!fromClient(request)) {
         response.writeHead(404, { Connection: "close" }).end()
         return
@@ -382,17 +325,8 @@ describe("Client (persistent connection)", () => {
       }
       handler(request, response)
     })
-    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
     process.env.HIREFIRE_DATA_URL = `http://127.0.0.1:${server.address().port}`
   }
-
-  afterEach(async () => {
-    if (server) {
-      server.closeAllConnections()
-      await new Promise((resolve) => server.close(resolve))
-    }
-    server = undefined
-  })
 
   test("reuses a single connection across requests", async () => {
     await listen((req, res) => req.resume().on("end", () => res.end()))

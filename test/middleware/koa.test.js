@@ -1,5 +1,5 @@
 const request = require("supertest")
-const { local } = require("../support")
+const { freezeDate, local } = require("../support")
 const Koa = require("koa")
 const HireFireMiddlewareKoa = require("../../src/middleware/koa")
 const HireFire = require("../../src")
@@ -31,8 +31,7 @@ describe("Koa", () => {
 
   test("samples the web request and starts the dispatcher", async () => {
     process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
-    const second = Math.floor(Date.now() / 1000)
-    jest.spyOn(Date, "now").mockReturnValue(second * 1000)
+    const second = freezeDate()
     process.env.DYNO = "web.1"
 
     const response = await request(await local(app.callback()))
@@ -49,8 +48,7 @@ describe("Koa", () => {
 
   test("falls back to X-Queue-Start when X-Request-Start is absent", async () => {
     process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
-    const second = Math.floor(Date.now() / 1000)
-    jest.spyOn(Date, "now").mockReturnValue(second * 1000)
+    const second = freezeDate()
     process.env.DYNO = "web.1"
 
     const response = await request(await local(app.callback()))

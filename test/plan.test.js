@@ -1,4 +1,4 @@
-const { planAdapter } = require("./support")
+const { planAdapter, withEnv } = require("./support")
 const Plan = require("../src/plan")
 
 describe("Plan", () => {
@@ -50,23 +50,23 @@ describe("Plan", () => {
     }
   })
 
-  test("each planned adapter names the address its samples read, without credentials", () => {
-    const keys = [
-      "HIREFIRE_BULL_URL",
-      "HIREFIRE_BULLMQ_URL",
-      "HIREFIRE_PG_BOSS_URL",
-      "DATABASE_URL",
-      "REDIS_TLS_URL",
-      "REDIS_URL",
-      "REDISTOGO_URL",
-      "REDISCLOUD_URL",
-      "OPENREDIS_URL",
-    ]
-    const saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]))
-    for (const key of keys) delete process.env[key]
+  test("each planned adapter names the address its samples read, without credentials", async () => {
+    const clear = Object.fromEntries(
+      [
+        "HIREFIRE_BULL_URL",
+        "HIREFIRE_BULLMQ_URL",
+        "HIREFIRE_PG_BOSS_URL",
+        "DATABASE_URL",
+        "REDIS_TLS_URL",
+        "REDIS_URL",
+        "REDISTOGO_URL",
+        "REDISCLOUD_URL",
+        "OPENREDIS_URL",
+      ].map((key) => [key, undefined]),
+    )
     const source = (name) =>
       Plan.ADAPTERS[name].source(Plan.ADAPTERS[name].connectionOptions())
-    try {
+    await withEnv(clear, () => {
       expect(source("bull")).toBe("redis://localhost:6379/0")
       expect(source("pg_boss")).toBe("postgres://***@127.0.0.1:5432/postgres")
 
@@ -83,12 +83,7 @@ describe("Plan", () => {
       expect(Plan.ADAPTERS.pg_boss.source({ connection: { query() {} } })).toBe(
         null,
       )
-    } finally {
-      for (const key of keys) {
-        if (saved[key] === undefined) delete process.env[key]
-        else process.env[key] = saved[key]
-      }
-    }
+    })
   })
 
   test("adapter returns the row of a known name and null for every other name", () => {

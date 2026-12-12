@@ -1,6 +1,7 @@
 const { execFileSync } = require("child_process")
 const path = require("path")
 const pkg = require("../package.json")
+const Plan = require("../src/plan")
 
 describe("TypeScript packaging", () => {
   test("typesVersions maps the hyphenated pg-boss subpath", () => {
@@ -35,7 +36,6 @@ describe("TypeScript packaging", () => {
   })
 
   test("every package that the client loads from the app is an optional peer dependency", () => {
-    const Plan = require("../src/plan")
     const loaded = new Set(["next"])
     for (const adapter of Object.values(Plan.ADAPTERS)) {
       for (const name of adapter.packages) loaded.add(name)

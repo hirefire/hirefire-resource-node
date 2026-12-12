@@ -23,12 +23,8 @@ describe("optional packages", () => {
     jest.spyOn(process, "cwd").mockImplementation(() => {
       throw Object.assign(new Error("ENOENT: uv_cwd"), { code: "ENOENT" })
     })
-    try {
-      expect(installed("nock")).toBe(true)
-      expect(installed("hirefire-no-such-package")).toBe(false)
-    } finally {
-      jest.restoreAllMocks()
-    }
+    expect(installed("nock")).toBe(true)
+    expect(installed("hirefire-no-such-package")).toBe(false)
   })
 
   describe("in an install that keeps each package to its declared dependencies", () => {

@@ -1,47 +1,46 @@
 const request = require("supertest")
-const { local } = require("../support")
+const { freezeDate, local } = require("../support")
 const sails = require("sails")
 const HireFireMiddlewareExpress = require("../../src/middleware/express")
 const HireFire = require("../../src")
 const Dispatcher = require("../../src/dispatcher")
 
-let app
+describe("Sails", () => {
+  let app
+  let start
 
-beforeAll((done) => {
-  sails.load(
-    {
-      appPath: __dirname,
-      log: { level: "silent" },
-      globals: false,
-      hooks: {
-        grunt: false,
-        views: false,
-        blueprints: false,
-        pubsub: false,
-        i18n: false,
-        session: false,
-      },
-      http: {
-        middleware: {
-          hirefire: HireFireMiddlewareExpress,
-          order: ["hirefire", "router"],
+  beforeAll((done) => {
+    sails.load(
+      {
+        appPath: __dirname,
+        log: { level: "silent" },
+        globals: false,
+        hooks: {
+          grunt: false,
+          views: false,
+          blueprints: false,
+          pubsub: false,
+          i18n: false,
+          session: false,
+        },
+        http: {
+          middleware: {
+            hirefire: HireFireMiddlewareExpress,
+            order: ["hirefire", "router"],
+          },
         },
       },
-    },
-    (err) => {
-      if (err) return done(err)
-      app = sails.hooks.http.app
-      done()
-    },
-  )
-}, 30000)
+      (err) => {
+        if (err) return done(err)
+        app = sails.hooks.http.app
+        done()
+      },
+    )
+  }, 30000)
 
-afterAll((done) => {
-  sails.lower(done)
-})
-
-describe("Sails", () => {
-  let start
+  afterAll((done) => {
+    sails.lower(done)
+  })
 
   beforeEach(() => {
     start = jest.spyOn(Dispatcher.prototype, "start").mockReturnValue(true)
@@ -49,8 +48,7 @@ describe("Sails", () => {
 
   test("samples the web request and starts the dispatcher", async () => {
     process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
-    const second = Math.floor(Date.now() / 1000)
-    jest.spyOn(Date, "now").mockReturnValue(second * 1000)
+    const second = freezeDate()
     process.env.DYNO = "web.1"
 
     await request(await local(app))
@@ -74,8 +72,7 @@ describe("Sails", () => {
 
   test("falls back to X-Queue-Start when X-Request-Start is absent", async () => {
     process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
-    const second = Math.floor(Date.now() / 1000)
-    jest.spyOn(Date, "now").mockReturnValue(second * 1000)
+    const second = freezeDate()
     process.env.DYNO = "web.1"
 
     await request(await local(app))

@@ -4,7 +4,14 @@ const os = require("os")
 const path = require("path")
 const worker_threads = require("worker_threads")
 const { MessageChannel } = worker_threads
-const { local, capture, fromClient } = require("../support")
+const {
+  local,
+  capture,
+  fromClient,
+  until,
+  wait,
+  withEnv,
+} = require("../support")
 const HireFire = require("../../src")
 const Thread = require("../../src/dispatcher/thread")
 const Sender = require("../../src/dispatcher/sender")
@@ -19,18 +26,6 @@ const RQT = "rqt"
 
 function block(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
-}
-
-function wait(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
-async function until(predicate, ms = 5000) {
-  const deadline = Date.now() + ms
-  while (!predicate()) {
-    if (Date.now() > deadline) throw new Error("condition not met in time")
-    await wait(20)
-  }
 }
 
 async function ingest(status = 200) {
@@ -601,9 +596,6 @@ describe("Thread", () => {
         lines.some(([, msg]) => msg.includes("final flush is skipped")),
       ).toBe(false)
       expect(requests).toHaveLength(1)
-      expect(metrics(requests[0], "worker")).toEqual({
-        jqs: expect.objectContaining({}),
-      })
       expect(Object.values(metrics(requests[0], "worker").jqs)).toEqual([7])
     })
 
@@ -703,17 +695,6 @@ describe("Thread", () => {
   })
 
   describe("starting", () => {
-    let nodeOptions
-
-    beforeEach(() => {
-      nodeOptions = process.env.NODE_OPTIONS
-    })
-
-    afterEach(() => {
-      if (nodeOptions === undefined) delete process.env.NODE_OPTIONS
-      else process.env.NODE_OPTIONS = nodeOptions
-    })
-
     function startWith(Worker, hold) {
       jest.spyOn(worker_threads, "Worker").mockImplementation(Worker)
       return Thread.start(
@@ -726,29 +707,32 @@ describe("Thread", () => {
 
     test("runs its file under a name of its own, without the preloads of the app, and quietly", async () => {
       process.env.DYNO = "web.1"
-      process.env.NODE_OPTIONS = "--require ./preload.js"
-      const lines = capture()
-      const started = []
+      await withEnv({ NODE_OPTIONS: "--require ./preload.js" }, async () => {
+        const lines = capture()
+        const started = []
 
-      const thread = startWith((file, options) => {
-        started.push({ file, options })
-        return fakeWorker()
+        const thread = startWith((file, options) => {
+          started.push({ file, options })
+          return fakeWorker()
+        })
+        try {
+          expect(started).toEqual([
+            {
+              file: WORKER,
+              options: expect.objectContaining({
+                execArgv: [],
+                name: "hirefire-resource",
+                workerData: { version: VERSION, hold: 0 },
+              }),
+            },
+          ])
+          expect(started[0].options.env.NODE_OPTIONS).toBeUndefined()
+          expect(started[0].options.env.DYNO).toBe("web.1")
+          expect(lines).toEqual([])
+        } finally {
+          await thread.close()
+        }
       })
-
-      expect(started).toEqual([
-        {
-          file: WORKER,
-          options: expect.objectContaining({
-            execArgv: [],
-            name: "hirefire-resource",
-            workerData: { version: VERSION, hold: 0 },
-          }),
-        },
-      ])
-      expect(started[0].options.env.NODE_OPTIONS).toBeUndefined()
-      expect(started[0].options.env.DYNO).toBe("web.1")
-      expect(lines).toEqual([])
-      await thread.close()
     })
 
     test("tells its thread how many seconds to hold its first pass", async () => {
@@ -880,7 +864,7 @@ describe("Thread", () => {
 
     function state(fields = {}) {
       return {
-        second: Math.floor(Date.now() / 1000),
+        second: second(),
         token: "entry-token",
         liveness: null,
         cpu: [],
@@ -894,23 +878,23 @@ describe("Thread", () => {
     test("sends what a tick carries and answers a stop at once", async () => {
       const requests = await ingest()
       const received = open()
-      const second = Math.floor(Date.now() / 1000)
+      const now = second()
       port.postMessage({
         type: "tick",
-        data: { worker: { jqs: { [second]: 42 } } },
+        data: { worker: { jqs: { [now]: 42 } } },
         state: state(),
       })
 
       await until(() => requests.length > 0)
       expect(entries(requests[0])).toEqual([
-        { name: "worker", metrics: { jqs: { [second]: 42 } } },
+        { name: "worker", metrics: { jqs: { [now]: 42 } } },
       ])
       expect(requests[0].headers.authorization).toBe("Bearer entry-token")
 
       port.postMessage({ type: "stop", seconds: 5 })
       await until(
         () => received.some((message) => message.type === "stopped"),
-        1000,
+        { timeout: 1000 },
       )
       expect(received).toEqual([{ type: "stopped" }])
     }, 15_000)
@@ -946,26 +930,26 @@ describe("Thread", () => {
     test("claims the empty seconds of the web process up to the second of the tick", async () => {
       const requests = await ingest()
       open()
-      const second = Math.floor(Date.now() / 1000) - 1
+      const now = second() - 1
       port.postMessage({
         type: "tick",
         data: {},
-        state: state({ second, liveness: "web" }),
+        state: state({ second: now, liveness: "web" }),
       })
 
       await until(() => requests.length > 0)
-      expect(rqtSeconds(requests[0])).toEqual([second])
+      expect(rqtSeconds(requests[0])).toEqual([now])
     }, 15_000)
 
     test("attaches the trace only while the lease allows it", async () => {
       const requests = await ingest()
       open()
-      const second = Math.floor(Date.now() / 1000)
+      const now = second()
       const trace = { duration: 3 }
       port.postMessage({ type: "trace", trace })
       port.postMessage({
         type: "tick",
-        data: { worker: { jqs: { [second]: 1 } } },
+        data: { worker: { jqs: { [now]: 1 } } },
         state: state({ tracing: true }),
       })
 
@@ -977,7 +961,7 @@ describe("Thread", () => {
       const received = open()
       port.postMessage({
         type: "tick",
-        data: { worker: { jqs: { [Math.floor(Date.now() / 1000)]: 1 } } },
+        data: { worker: { jqs: { [second()]: 1 } } },
         state: state({ dataUrl: "http://example.com" }),
       })
 
@@ -1011,7 +995,7 @@ describe("Thread", () => {
 
       await until(
         () => received.some((message) => message.type === "stopped"),
-        2000,
+        { timeout: 2000 },
       )
       expect(received).toContainEqual({
         type: "log",
@@ -1039,8 +1023,8 @@ describe("Thread", () => {
 
     test("sends the same request as the event loop for the same samples", async () => {
       const requests = await ingest()
-      const second = Math.floor(Date.now() / 1000)
-      const data = { worker: { jqs: { [second]: 42 } } }
+      const now = second()
+      const data = { worker: { jqs: { [now]: 42 } } }
 
       HireFire.configuration.buffer.absorb(data)
       const sender = new Sender(HireFire.configuration, () => false)
@@ -1061,6 +1045,7 @@ describe("Thread", () => {
       expect(thread.headers).toEqual(loop.headers)
     }, 15_000)
   })
+
   describe("the stand-in configuration of the thread", () => {
     function context() {
       const posted = []

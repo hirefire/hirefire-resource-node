@@ -1,4 +1,5 @@
-const supertest = require("supertest")
+const request = require("supertest")
+const { freezeDate } = require("../support")
 const fastify = require("fastify")
 const HireFireMiddlewareFastify = require("../../src/middleware/fastify")
 const HireFire = require("../../src")
@@ -22,7 +23,7 @@ describe("Fastify", () => {
 
   test("passes through without a token", async () => {
     process.env.DYNO = "web.1"
-    const response = await supertest(app.server)
+    const response = await request(app.server)
       .get("/")
       .set("X-Request-Start", String(Date.now() - 1000))
     expect(response.status).toBe(200)
@@ -33,11 +34,10 @@ describe("Fastify", () => {
 
   test("samples the web request and starts the dispatcher", async () => {
     process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
-    const second = Math.floor(Date.now() / 1000)
-    jest.spyOn(Date, "now").mockReturnValue(second * 1000)
+    const second = freezeDate()
     process.env.DYNO = "web.1"
 
-    const response = await supertest(app.server)
+    const response = await request(app.server)
       .get("/")
       .set("X-Request-Start", String(second * 1000 - 1234))
 
@@ -51,11 +51,10 @@ describe("Fastify", () => {
 
   test("falls back to X-Queue-Start when X-Request-Start is absent", async () => {
     process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
-    const second = Math.floor(Date.now() / 1000)
-    jest.spyOn(Date, "now").mockReturnValue(second * 1000)
+    const second = freezeDate()
     process.env.DYNO = "web.1"
 
-    const response = await supertest(app.server)
+    const response = await request(app.server)
       .get("/")
       .set("X-Queue-Start", String(second * 1000 - 1234))
 

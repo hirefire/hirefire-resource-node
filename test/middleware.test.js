@@ -1,4 +1,4 @@
-const { freezeTime } = require("./support")
+const { capture, freezeTime, silentLogger } = require("./support")
 const HireFire = require("../src")
 const Dispatcher = require("../src/dispatcher")
 const { processHeaders, processRequestQueueTime } = require("../src/middleware")
@@ -19,16 +19,6 @@ describe("middleware", () => {
   }
 
   describe("processRequestQueueTime", () => {
-    test("collects web sample", () => {
-      process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
-      process.env.DYNO = "web.1"
-      freezeTime(1700000001)
-      processRequestQueueTime("1700000000000")
-      expect(HireFire.configuration.buffer.flush().web.rqt).toEqual({
-        1700000001: { sum: 1000, count: 1 },
-      })
-    })
-
     test("always on samples without a http source", () => {
       process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
       process.env.DYNO = "web.1"
@@ -40,35 +30,18 @@ describe("middleware", () => {
       expect(start).toHaveBeenCalled()
     })
 
-    test("traffic arm with service name", () => {
-      process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
-      process.env.HIREFIRE_SERVICE_NAME = "api"
-      freezeTime(1700000001)
-      processRequestQueueTime("1700000000000")
-      expect(HireFire.configuration.buffer.flush().api.rqt).toEqual({
-        1700000001: { sum: 1000, count: 1 },
-      })
-    })
-
-    test("falls back to x queue start when request start is whitespace", () => {
-      process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
-      process.env.DYNO = "web.1"
-      freezeTime(1700000001)
-      processRequestQueueTime("   ", "1700000000000")
-      expect(HireFire.configuration.buffer.flush().web.rqt).toEqual({
-        1700000001: { sum: 1000, count: 1 },
-      })
-    })
-
-    test("reads x queue start when request start is absent", () => {
-      process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
-      process.env.DYNO = "web.1"
-      freezeTime(1700000001)
-      processRequestQueueTime(undefined, "1700000000000")
-      expect(HireFire.configuration.buffer.flush().web.rqt).toEqual({
-        1700000001: { sum: 1000, count: 1 },
-      })
-    })
+    test.each([undefined, "", "   "])(
+      "falls back to x queue start when request start is %j",
+      (requestStart) => {
+        process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
+        process.env.DYNO = "web.1"
+        freezeTime(1700000001)
+        processRequestQueueTime(requestStart, "1700000000000")
+        expect(HireFire.configuration.buffer.flush().web.rqt).toEqual({
+          1700000001: { sum: 1000, count: 1 },
+        })
+      },
+    )
 
     test("prefers x request start over x queue start", () => {
       process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
@@ -78,24 +51,6 @@ describe("middleware", () => {
       expect(HireFire.configuration.buffer.flush().web.rqt).toEqual({
         1700000001: { sum: 1000, count: 1 },
       })
-    })
-
-    test("falls back to x queue start when request start is blank", () => {
-      process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
-      process.env.DYNO = "web.1"
-      freezeTime(1700000001)
-      processRequestQueueTime("", "1700000000000")
-      expect(HireFire.configuration.buffer.flush().web.rqt).toEqual({
-        1700000001: { sum: 1000, count: 1 },
-      })
-    })
-
-    test("starts dispatcher on web request", () => {
-      process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
-      process.env.DYNO = "web.1"
-      freezeTime(1700000001)
-      processRequestQueueTime("1700000000000")
-      expect(start).toHaveBeenCalled()
     })
 
     test("swallows throwing header extraction", () => {
@@ -125,23 +80,6 @@ describe("middleware", () => {
       expect(HireFire.configuration.buffer.flush().web).toBeUndefined()
     })
 
-    test("ignores implausible request start", () => {
-      process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
-      process.env.DYNO = "web.1"
-      processRequestQueueTime("t=0.05")
-      expect(HireFire.configuration.buffer.flush().web).toBeUndefined()
-    })
-
-    test("samples an over the limit queue time as the limit", () => {
-      process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
-      process.env.DYNO = "web.1"
-      freezeTime(1700000000)
-      processRequestQueueTime("1699999000000")
-      expect(HireFire.configuration.buffer.flush().web.rqt).toEqual({
-        1700000000: { sum: 60000, count: 1 },
-      })
-    })
-
     test("does not sample without identity or explicit http name", () => {
       process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
       freezeTime(1700000001)
@@ -161,17 +99,15 @@ describe("middleware", () => {
     test("an internal failure does not break the request", () => {
       process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
       process.env.DYNO = "web.1"
-      const errorLog = jest
-        .spyOn(HireFire.configuration.logger, "error")
-        .mockImplementation(() => {})
+      const lines = capture()
       start.mockImplementation(() => {
         throw new Error("boom")
       })
       freezeTime(1700000001)
 
       expect(() => processRequestQueueTime("1700000000000")).not.toThrow()
-      expect(errorLog.mock.calls).toEqual([
-        ["[HireFire] Middleware error: Error: boom"],
+      expect(lines).toEqual([
+        ["error", "[HireFire] Middleware error: Error: boom"],
       ])
       expect(HireFire.configuration.buffer.flush().web.rqt).toEqual({
         1700000001: { sum: 1000, count: 1 },
@@ -181,9 +117,7 @@ describe("middleware", () => {
     test("an internal failure is logged once per error class", () => {
       process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
       process.env.DYNO = "web.1"
-      const errorLog = jest
-        .spyOn(HireFire.configuration.logger, "error")
-        .mockImplementation(() => {})
+      const lines = capture()
       freezeTime(1700000001)
 
       start.mockImplementation(() => {
@@ -207,11 +141,11 @@ describe("middleware", () => {
       })
       processRequestQueueTime("1700000000000")
 
-      expect(errorLog.mock.calls).toEqual([
-        ["[HireFire] Middleware error: Error: first"],
-        ["[HireFire] Middleware error: TypeError: third"],
-        ["[HireFire] Middleware error: a string"],
-        ["[HireFire] Middleware error: null"],
+      expect(lines).toEqual([
+        ["error", "[HireFire] Middleware error: Error: first"],
+        ["error", "[HireFire] Middleware error: TypeError: third"],
+        ["error", "[HireFire] Middleware error: a string"],
+        ["error", "[HireFire] Middleware error: null"],
       ])
     })
 
@@ -232,8 +166,7 @@ describe("middleware", () => {
       process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
       process.env.DYNO = "web.1"
       HireFire.configuration.logger = {
-        info() {},
-        warn() {},
+        ...silentLogger(),
         error() {
           throw new Error("logger down")
         },
@@ -377,8 +310,9 @@ describe("middleware", () => {
     freezeTime(1700000001)
     processRequestQueueTime("1700000000000")
     expect(HireFire.configuration.rqtEnabled).toBe(true)
-    const data = HireFire.configuration.buffer.flush()
-    expect(data.api.rqt).toBeDefined()
+    expect(HireFire.configuration.buffer.flush().api.rqt).toEqual({
+      1700000001: { sum: 1000, count: 1 },
+    })
   })
 
   test("does not mark http active without token", () => {

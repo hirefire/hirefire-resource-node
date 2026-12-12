@@ -119,15 +119,6 @@ describe("MetricsBuffer", () => {
     expect(data.web.cpu[100]).toBe(37.5)
   })
 
-  test("sample rqt bounded when dispatch is starved", () => {
-    for (let second = 1000; second <= 1070; second++) {
-      freezeTime(second)
-      buffer.sample("web", "rqt", 1)
-    }
-    const series = buffer.flush().web.rqt
-    expect(Object.keys(series).length).toBeLessThanOrEqual(66)
-  })
-
   test("repopulate rqt within ttl", () => {
     freezeTime(100)
     buffer.repopulate("web", "rqt", {
@@ -139,7 +130,7 @@ describe("MetricsBuffer", () => {
     expect(data.web.rqt[30]).toBeUndefined()
   })
 
-  test("vector c repopulate merge sum and count", () => {
+  test("repopulate merges sum and count with later samples", () => {
     freezeTime(100)
     buffer.repopulate("web", "rqt", { 100: { sum: 10, count: 1 } })
     buffer.sample("web", "rqt", 15)

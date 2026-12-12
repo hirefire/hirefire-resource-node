@@ -1,3 +1,4 @@
+const { freezeDate } = require("../support")
 const HireFire = require("../../src")
 const Dispatcher = require("../../src/dispatcher")
 const { NextRequest, NextResponse } = require("next/server")
@@ -29,8 +30,7 @@ describe("Next.js", () => {
 
     test("samples the web request and passes through", () => {
       process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
-      const second = Math.floor(Date.now() / 1000)
-      jest.spyOn(Date, "now").mockReturnValue(second * 1000)
+      const second = freezeDate()
       process.env.DYNO = "web.1"
 
       const response = middleware(
@@ -47,8 +47,7 @@ describe("Next.js", () => {
 
     test("falls back to X-Queue-Start when X-Request-Start is absent", () => {
       process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
-      const second = Math.floor(Date.now() / 1000)
-      jest.spyOn(Date, "now").mockReturnValue(second * 1000)
+      const second = freezeDate()
       process.env.DYNO = "web.1"
 
       const response = middleware(
@@ -79,8 +78,7 @@ describe("Next.js", () => {
 
     test("samples web metrics before calling the user middleware", () => {
       process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
-      const second = Math.floor(Date.now() / 1000)
-      jest.spyOn(Date, "now").mockReturnValue(second * 1000)
+      const second = freezeDate()
       process.env.DYNO = "web.1"
       const userMiddleware = jest.fn(() => NextResponse.next())
       const wrapped = withHireFire(userMiddleware)
@@ -99,8 +97,7 @@ describe("Next.js", () => {
 
     test("measures a request once when wrapped around the HireFire middleware", () => {
       process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
-      const second = Math.floor(Date.now() / 1000)
-      jest.spyOn(Date, "now").mockReturnValue(second * 1000)
+      const second = freezeDate()
       process.env.DYNO = "web.1"
       const wrapped = withHireFire(middleware)
 
