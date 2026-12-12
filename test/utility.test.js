@@ -1,41 +1,7 @@
-const {
-  normalizeQueues,
-  presence,
-  turnedOff,
-  unpack,
-} = require("../src/utility")
+const { normalizeQueues, unpack } = require("../src/utility")
 const { MissingQueueError } = require("../src/errors")
 
 describe("utility", () => {
-  test("presence trims a value and answers null for a missing or blank one", () => {
-    expect(presence(" web ")).toBe("web")
-    expect(presence(7)).toBe("7")
-    expect(presence(0)).toBe("0")
-    expect(presence("")).toBeNull()
-    expect(presence(" \t\n")).toBeNull()
-    expect(presence(null)).toBeNull()
-    expect(presence(undefined)).toBeNull()
-  })
-
-  test("turnedOff answers true for 0, false, and no in any case and with white space around them", () => {
-    for (const value of ["0", "false", "no", "FALSE", " No ", "\tfalse\n"]) {
-      expect(turnedOff(value)).toBe(true)
-    }
-    for (const value of [
-      undefined,
-      null,
-      "",
-      " ",
-      "1",
-      "true",
-      "yes",
-      "off",
-      "nope",
-    ]) {
-      expect(turnedOff(value)).toBe(false)
-    }
-  })
-
   test("strips surrounding whitespace", () => {
     expect(
       normalizeQueues([" default ", "default", "mailer"], { allowEmpty: true }),

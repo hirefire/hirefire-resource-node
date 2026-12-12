@@ -1,8 +1,9 @@
+const Env = require("../../env")
 const { SampleIncompleteError } = require("../../errors")
 const { address, reason } = require("../../log")
 const { load } = require("../../optional")
 const sampleRound = require("../../sample_round")
-const { unpack, presence, normalizeQueues } = require("../../utility")
+const { unpack, normalizeQueues } = require("../../utility")
 
 const WALK_PAGE = 1000
 const WALK_BUDGET = 2
@@ -79,14 +80,14 @@ function activity(pipeline, key) {
 
 function resolve(connection) {
   const given =
-    typeof connection === "string" ? presence(connection) : connection
+    typeof connection === "string" ? Env.clean(connection) : connection
   return (
     given ||
-    presence(process.env.REDIS_TLS_URL) ||
-    presence(process.env.REDIS_URL) ||
-    presence(process.env.REDISTOGO_URL) ||
-    presence(process.env.REDISCLOUD_URL) ||
-    presence(process.env.OPENREDIS_URL) ||
+    Env.get("REDIS_TLS_URL") ||
+    Env.get("REDIS_URL") ||
+    Env.get("REDISTOGO_URL") ||
+    Env.get("REDISCLOUD_URL") ||
+    Env.get("OPENREDIS_URL") ||
     "redis://localhost:6379/0"
   )
 }
@@ -114,7 +115,7 @@ function connect({ connection, connectionOptions }) {
 }
 
 function herokuTls(url) {
-  return presence(process.env.DYNO) && url.startsWith("rediss://")
+  return Env.get("DYNO") && url.startsWith("rediss://")
     ? { tls: { rejectUnauthorized: false } }
     : {}
 }

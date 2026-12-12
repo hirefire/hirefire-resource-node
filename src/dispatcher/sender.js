@@ -196,11 +196,11 @@ class Sender {
         this._once.log(
           "error",
           "out_of_range",
-          `${name}\0${strategy}`,
           () =>
             `[HireFire] Omitting ${strategy} seconds of ${quote(
               name,
             )}: a value is out of range.`,
+          `${name}\0${strategy}`,
         ),
     )
   }

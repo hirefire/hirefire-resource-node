@@ -607,7 +607,6 @@ describe("Sampler", () => {
     }
 
     expect(options[0]).toEqual({
-      skipWorking: true,
       connection: "redis://fake",
     })
     expect(lines).toEqual([

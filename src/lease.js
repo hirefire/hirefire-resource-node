@@ -1,8 +1,9 @@
 const crypto = require("crypto")
-const { Client, RequestError } = require("./client")
+const { Client } = require("./client")
 const FailureLog = require("./dispatcher/failure_log")
+const Env = require("./env")
+const { RequestError } = require("./errors")
 const Identity = require("./identity")
-const { presence } = require("./utility")
 
 class Lease {
   static TTL_BOUNDS = [5, 3600]
@@ -121,10 +122,9 @@ class Lease {
     this._processId = crypto.randomUUID()
     this._expiresAt =
       performance.now() + Math.max(Lease.DROP_WAIT, 3 * this._ttl) * 1000
-    this._configuration._once.log(
+    this._configuration.once.log(
       "info",
       "lease_grant_dropped",
-      null,
       () =>
         "[HireFire] Lease grant dropped: this process cannot sample the plan " +
         "(no local job-queue samplers and no executable plan adapter).",
@@ -192,8 +192,8 @@ class Lease {
 }
 
 function planEntry(entry) {
-  const name = presence(entry?.name)
-  const strategy = presence(entry?.strategy)
+  const name = Env.clean(entry?.name)
+  const strategy = Env.clean(entry?.strategy)
   if (!name || !strategy || Buffer.byteLength(name) > Identity.MAX_NAME_BYTES) {
     return []
   }

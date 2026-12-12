@@ -3,7 +3,7 @@ const JobQueue = require("./source/job_queue")
 const JobQueues = require("./source/job_queues")
 const CPU = require("./source/cpu")
 const MetricsBuffer = require("./buffer")
-const { presence, turnedOff } = require("./utility")
+const Env = require("./env")
 const Dispatcher = require("./dispatcher")
 const Identity = require("./identity")
 const Once = require("./once")
@@ -18,17 +18,20 @@ class Configuration {
   constructor() {
     this.jobQueues = new JobQueues()
     this.logger = console
+    this.once = new Once(this)
     this._buffer = null
     this._dispatcher = null
     this._alwaysOnCpu = null
     this._alwaysOnHttp = null
     this._requestSource = undefined
     this._httpActive = false
-    this._once = new Once(this)
+    this._stopped = false
   }
 
   get token() {
-    return presence(this.#token ?? process.env.HIREFIRE_TOKEN)
+    return this.#token == null
+      ? Env.get("HIREFIRE_TOKEN")
+      : Env.clean(this.#token)
   }
 
   set token(value) {
@@ -38,7 +41,8 @@ class Configuration {
 
   get dispatchThread() {
     return (
-      this.#dispatchThread ?? !turnedOff(process.env.HIREFIRE_DISPATCH_THREAD)
+      this.#dispatchThread ??
+      !Env.turnedOff(Env.get("HIREFIRE_DISPATCH_THREAD"))
     )
   }
 
@@ -122,21 +126,33 @@ class Configuration {
       !this._alwaysOnHttp ||
       this._alwaysOnHttp.name.toLowerCase() !== name.toLowerCase()
     ) {
-      this._alwaysOnHttp = new HTTP(name, this)
+      this._alwaysOnHttp = new HTTP(name, this.buffer)
     }
     return this._alwaysOnHttp
   }
 
-  _resolveRequestSource() {
-    if (this._requestSource !== undefined) return this._requestSource
-
-    const source = this.httpSource
-    if (this._dispatcher?.running()) this._requestSource = source
-    return source
+  resetRequestSource() {
+    this._requestSource = undefined
   }
 
-  _resetRequestSource() {
-    this._requestSource = undefined
+  samplesRequests() {
+    return (
+      !this._stopped &&
+      (this._requestSource !== undefined ||
+        (Boolean(this.token) && !Identity.oneOff()))
+    )
+  }
+
+  sampleRequestQueueTime(value) {
+    let source = this._requestSource
+    if (source === undefined) {
+      if (this._stopped || !this.token || Identity.oneOff()) return
+
+      this.markHttpActive()
+      source = this.httpSource
+    }
+    if (source) source.sample(value)
+    this._requestSource = this.dispatcher.start() ? undefined : source
   }
 
   activeCpuSources() {
@@ -150,16 +166,15 @@ class Configuration {
       !this._alwaysOnCpu ||
       this._alwaysOnCpu.name.toLowerCase() !== identity.toLowerCase()
     ) {
-      this._alwaysOnCpu = new CPU(identity, this)
+      this._alwaysOnCpu = new CPU(identity, this.buffer)
     }
     return [this._alwaysOnCpu]
   }
 
   _warnPlainHttpDataUrlOnce(host) {
-    this._once.log(
+    this.once.log(
       "warn",
       "plain_http_data_url",
-      null,
       () =>
         "[HireFire] HIREFIRE_DATA_URL uses http, so the HireFire token " +
         `is sent to ${host} in clear text. Use an https URL.`,
@@ -186,10 +201,9 @@ class Configuration {
   }
 
   _warnIdentityNameTooLongOnce(name) {
-    this._once.log(
+    this.once.log(
       "error",
       "identity_name_too_long",
-      null,
       () =>
         `[HireFire] Process identity exceeds ${MAX_NAME_BYTES} bytes ` +
         `(${Buffer.byteLength(
@@ -199,10 +213,9 @@ class Configuration {
   }
 
   _warnBareWebDynoOnce() {
-    this._once.log(
+    this.once.log(
       "warn",
       "bare_web_dyno",
-      null,
       () =>
         '[HireFire] config.dyno("web") is deprecated. It does nothing. ' +
         "Request queue time is sampled automatically from HTTP traffic. You can remove this " +
@@ -211,10 +224,9 @@ class Configuration {
   }
 
   _warnRqtUnresolvedOnce() {
-    this._once.log(
+    this.once.log(
       "warn",
       "rqt_unresolved",
-      null,
       () =>
         "[HireFire] Request queue time samples dropped: process identity " +
         "is unresolved. Set HIREFIRE_SERVICE_NAME or DYNO.",
@@ -223,10 +235,9 @@ class Configuration {
 
   _warnHerokuConflictOnce() {
     if (!Identity.herokuConflict()) return
-    this._once.log(
+    this.once.log(
       "warn",
       "heroku_conflict",
-      null,
       () =>
         `[HireFire] HIREFIRE_SERVICE_NAME (${Identity.explicit()}) does not ` +
         `match the Heroku DYNO prefix (${Identity.herokuDyno()}). Heroku config vars ` +
@@ -236,10 +247,9 @@ class Configuration {
   }
 
   _warnCpuUnresolvedOnce() {
-    this._once.log(
+    this.once.log(
       "warn",
       "cpu_unresolved",
-      null,
       () =>
         "[HireFire] CPU metrics disabled: process identity is unresolved. " +
         "Set HIREFIRE_SERVICE_NAME or DYNO.",
@@ -251,7 +261,7 @@ function coerceName(name) {
   let stripped = null
   if (typeof name !== "symbol") {
     try {
-      stripped = presence(name)
+      stripped = Env.clean(name)
     } catch {
       stripped = null
     }

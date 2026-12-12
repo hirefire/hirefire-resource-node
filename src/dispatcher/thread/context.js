@@ -53,7 +53,8 @@ class Context {
   activeCpuSources() {
     const name = this._state.cpu?.[0]
     if (name == null) return []
-    if (!this._cpu || this._cpu.name !== name) this._cpu = new CPU(name, this)
+    if (!this._cpu || this._cpu.name !== name)
+      this._cpu = new CPU(name, this.buffer)
     return [this._cpu]
   }
 

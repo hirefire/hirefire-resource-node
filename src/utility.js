@@ -1,3 +1,4 @@
+const Env = require("./env")
 const { MissingQueueError } = require("./errors")
 
 function unpack(args) {
@@ -21,21 +22,10 @@ function unpack(args) {
   return { queues, options }
 }
 
-function presence(value) {
-  if (value == null) return null
-  const stripped = String(value).trim()
-  return stripped.length > 0 ? stripped : null
-}
-
-function turnedOff(value) {
-  const word = presence(value)?.toLowerCase()
-  return word != null && ["0", "false", "no"].includes(word)
-}
-
 function normalizeQueues(queues, { allowEmpty }) {
   const names = new Set()
   for (const queue of queues) {
-    const name = presence(queue)
+    const name = Env.clean(queue)
     if (name) names.add(name)
   }
   if (names.size > 0) {
@@ -47,4 +37,4 @@ function normalizeQueues(queues, { allowEmpty }) {
   throw new MissingQueueError()
 }
 
-module.exports = { unpack, presence, turnedOff, normalizeQueues }
+module.exports = { unpack, normalizeQueues }

@@ -1,6 +1,7 @@
+const Env = require("../env")
 const { load } = require("../optional")
 const { resolve: resolveConnection } = require("./helpers/pg_boss_connection")
-const { unpack, presence, normalizeQueues } = require("../utility")
+const { unpack, normalizeQueues } = require("../utility")
 
 const DEFAULT_SCHEMA = "pgboss"
 const SCHEMA_RE = /^[A-Za-z_][A-Za-z0-9_]*$/
@@ -117,16 +118,16 @@ async function withConnection(args, fn) {
 
 function resolveSchema(options) {
   return (
-    presence(options.schema) ??
-    presence(process.env.HIREFIRE_PG_BOSS_SCHEMA) ??
+    Env.clean(options.schema) ??
+    Env.get("HIREFIRE_PG_BOSS_SCHEMA") ??
     DEFAULT_SCHEMA
   )
 }
 
 function herokuSslDefault(connectionString) {
   const applies =
-    presence(process.env.DYNO) &&
-    !presence(process.env.PGSSLMODE) &&
+    Env.get("DYNO") &&
+    !Env.get("PGSSLMODE") &&
     !URL_SSL_RE.test(connectionString)
   return applies ? { ssl: { rejectUnauthorized: false } } : {}
 }

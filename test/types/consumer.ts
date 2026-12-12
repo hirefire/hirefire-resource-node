@@ -24,6 +24,7 @@ void Configuration.MissingSamplerError
 void Configuration.DuplicateDynoError
 void errors.MissingQueueError
 void errors.JobQueueLatencyUnsupportedError
+void errors.RequestError
 const strictKoa: (
   ctx: unknown,
   next: () => Promise<unknown>,

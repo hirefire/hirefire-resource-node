@@ -69,7 +69,7 @@ class Entry {
     return this._validQueues.length > Plan.MAX_QUEUES
   }
 
-  get working() {
+  get samplesWorking() {
     return (
       typeof this._adapter.macro.jobQueueWorking === "function" &&
       (this.strategy === JQL || this._options().skipWorking === true)
@@ -84,13 +84,10 @@ class Entry {
   }
 
   source() {
-    return this._adapter.source({
-      ...this._options(),
-      ...this._adapter.connectionOptions(),
-    })
+    return this._adapter.source(this._adapter.connectionOptions())
   }
 
-  callWorking() {
+  working() {
     return this._adapter.macro.jobQueueWorking(
       ...this.queues,
       this._adapter.connectionOptions(),

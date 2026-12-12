@@ -5,7 +5,6 @@ const Identity = require("./identity")
 class HireFire {
   constructor() {
     this.configuration = new Configuration()
-    this._stopped = false
   }
 
   configure(fn) {
@@ -13,7 +12,7 @@ class HireFire {
     if (result != null && typeof result.then === "function") {
       throw new TypeError("HireFire.configure callbacks must be synchronous.")
     }
-    this._stopped = false
+    this.configuration._stopped = false
     if (this._reports() && Host.startsAtBoot()) {
       this.configuration.dispatcher.start()
     }
@@ -27,20 +26,15 @@ class HireFire {
   reset() {
     const dispatcher = this.configuration._dispatcher
     this.configuration = new Configuration()
-    this._stopped = true
+    this.configuration._stopped = true
     return dispatcher ? dispatcher.stop() : Promise.resolve(false)
   }
 
   _reports() {
     return (
-      Boolean(this.configuration.token) && !this._stopped && !Identity.oneOff()
-    )
-  }
-
-  _samplesRequests() {
-    return (
-      !this._stopped &&
-      (this.configuration._requestSource !== undefined || this._reports())
+      Boolean(this.configuration.token) &&
+      !this.configuration._stopped &&
+      !Identity.oneOff()
     )
   }
 

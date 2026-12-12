@@ -1,4 +1,4 @@
-const { presence } = require("./utility")
+const Env = require("./env")
 
 const ONE_OFF_DYNOS = ["run", "release"]
 
@@ -10,11 +10,11 @@ const Identity = {
   },
 
   explicit() {
-    return presence(process.env.HIREFIRE_SERVICE_NAME)
+    return Env.get("HIREFIRE_SERVICE_NAME")
   },
 
   herokuDyno() {
-    const dyno = presence(process.env.DYNO)
+    const dyno = Env.get("DYNO")
     if (!dyno) return null
 
     let name
@@ -23,11 +23,11 @@ const Identity = {
     } else {
       name = dyno.replace(/-[A-Za-z0-9]+-[A-Za-z0-9]+$/, "")
     }
-    return presence(name)
+    return Env.clean(name)
   },
 
   renderService() {
-    return presence(process.env.RENDER_SERVICE_NAME)
+    return Env.get("RENDER_SERVICE_NAME")
   },
 
   herokuConflict() {
@@ -53,7 +53,7 @@ const Identity = {
   },
 
   renderWebService() {
-    const type = presence(process.env.RENDER_SERVICE_TYPE)
+    const type = Env.get("RENDER_SERVICE_TYPE")
     return type != null && type.toLowerCase() === "web"
   },
 }

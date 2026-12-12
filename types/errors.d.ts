@@ -13,3 +13,6 @@ export class DuplicateDynoError extends Error {
 export class SampleIncompleteError extends Error {
   constructor(message: string)
 }
+export class RequestError extends Error {
+  constructor(message: string)
+}

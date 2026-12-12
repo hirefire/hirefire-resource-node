@@ -56,6 +56,10 @@ expectError(configuration.rqtEnabled)
 expectError(configuration.rqtLiveness)
 expectError(configuration.activeCpuSources())
 expectError(configuration.jobQueues)
+expectError(configuration.once)
+expectError(configuration.resetRequestSource())
+expectError(configuration.samplesRequests())
+expectError(configuration.sampleRequestQueueTime(1))
 
 expectType<typeof errors.MissingQueueError>(errors.MissingQueueError)
 expectType<typeof errors.JobQueueLatencyUnsupportedError>(
@@ -71,6 +75,7 @@ expectType<typeof errors.DuplicateDynoError>(Configuration.DuplicateDynoError)
 expectType<errors.MissingSamplerError>(new errors.MissingSamplerError("x"))
 expectType<errors.DuplicateDynoError>(new errors.DuplicateDynoError("x"))
 expectType<errors.SampleIncompleteError>(new errors.SampleIncompleteError("x"))
+expectType<errors.RequestError>(new errors.RequestError("x"))
 expectType<typeof Configuration.DuplicateDynoError>(
   Configuration.DuplicateDynoError,
 )

@@ -1,6 +1,6 @@
 const fs = require("fs")
 const os = require("os")
-const { presence } = require("../../utility")
+const Env = require("../../env")
 
 const Usage = {
   CGROUP_V2_USAGE: "/sys/fs/cgroup/cpu.stat",
@@ -124,14 +124,14 @@ const Usage = {
   },
 
   herokuEntitlement() {
-    if (!presence(process.env.DYNO)) return null
+    if (!Env.get("DYNO")) return null
 
     const limit = parseInt(this.read(this.CEDAR_MEMORY_LIMIT), 10)
     return this.CEDAR_SHARED_ENTITLEMENTS[limit] ?? null
   },
 
   renderEntitlement() {
-    if (!presence(process.env.RENDER)) return null
+    if (!Env.get("RENDER")) return null
 
     const count = Number(process.env.RENDER_CPU_COUNT)
     return Number.isFinite(count) && count > 0 ? count : null

@@ -41,8 +41,8 @@ class Sampler {
         this._once.log(
           "error",
           entry.problem,
-          entry.key,
           () => `[HireFire] ${entry.problemMessage}`,
+          entry.key,
         )
       } else if (entry.local) {
         await this._sampleLocal(entry, live)
@@ -68,12 +68,12 @@ class Sampler {
       this._once.log(
         "warn",
         "no_local_sampler",
-        entry.name,
         () =>
           `[HireFire] No config.dyno sampler is named ${quote(
             entry.name,
           )}, so this process samples nothing for it. Check the name, ` +
           "or select a Worker Library for it in the HireFire UI.",
+        entry.name,
       )
     }
   }
@@ -84,11 +84,11 @@ class Sampler {
       this._once.log(
         "warn",
         "plan_override",
-        entry.name,
         () =>
           `[HireFire] A Worker Library is configured for ${name} in the HireFire UI, so ` +
           `config.dyno(${name}) with a local sampler is ignored. You can ` +
           "remove that local configuration. The Worker Library is used instead.",
+        entry.name,
       )
     }
     const source = entry.source()
@@ -96,27 +96,27 @@ class Sampler {
       this._once.log(
         "info",
         "plan_source",
-        `${entry.adapter}\0${source}`,
         () =>
           `[HireFire] Plan samples for ${quote(entry.adapter)} read ${source}.`,
+        `${entry.adapter}\0${source}`,
       )
     }
     if (entry.truncated) {
       this._once.log(
         "error",
         "queues_truncated",
-        entry.name,
         () =>
           `[HireFire] Plan queue list for ${name} truncated to ${Plan.MAX_QUEUES} names.`,
+        entry.name,
       )
     }
 
     await this._record("Plan sampler", entry.name, entry.strategy, live, () =>
       entry.call(),
     )
-    if (entry.working) {
+    if (entry.samplesWorking) {
       await this._record("Plan working sampler", entry.name, WRK, live, () =>
-        entry.callWorking(),
+        entry.working(),
       )
     }
   }

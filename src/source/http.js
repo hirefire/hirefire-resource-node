@@ -1,9 +1,9 @@
 const { RQT } = require("../strategy")
 
 class HTTP {
-  constructor(name, configuration) {
+  constructor(name, buffer) {
     this._name = String(name)
-    this._configuration = configuration
+    this._buffer = buffer
   }
 
   get name() {
@@ -11,7 +11,7 @@ class HTTP {
   }
 
   sample(requestQueueTime) {
-    this._configuration.buffer.sample(this._name, RQT, requestQueueTime)
+    this._buffer.sample(this._name, RQT, requestQueueTime)
   }
 }
 

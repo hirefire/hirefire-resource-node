@@ -2,9 +2,9 @@ const Usage = require("./cpu/usage")
 const Strategy = require("../strategy")
 
 class CPU {
-  constructor(name, configuration) {
+  constructor(name, buffer) {
     this._name = String(name)
-    this._configuration = configuration
+    this._buffer = buffer
     this._last = { source: null }
   }
 
@@ -32,11 +32,7 @@ class CPU {
     const coresUsed = usageDelta / elapsedDelta
     const percentage = clamp((coresUsed / available) * 100.0, 0.0, 100.0)
 
-    this._configuration.buffer.sample(
-      this._name,
-      Strategy.CPU,
-      round2(percentage),
-    )
+    this._buffer.sample(this._name, Strategy.CPU, round2(percentage))
   }
 }
 

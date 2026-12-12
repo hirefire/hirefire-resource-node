@@ -1,5 +1,7 @@
 const http = require("http")
 const https = require("https")
+const Env = require("./env")
+const { RequestError } = require("./errors")
 const { reason } = require("./log")
 const VERSION = require("./version")
 
@@ -12,13 +14,6 @@ function staleConnection(code) {
   return (
     STALE_CONNECTION_CODES.includes(code) || String(code).startsWith("HPE_")
   )
-}
-
-class RequestError extends Error {
-  constructor(message) {
-    super(message)
-    this.name = "RequestError"
-  }
 }
 
 class Response {
@@ -235,9 +230,7 @@ class Client {
 
   _baseUrl() {
     const url =
-      String(process.env.HIREFIRE_DATA_URL ?? "")
-        .trim()
-        .replace(/\/+$/, "") || DEFAULT_URL
+      (Env.get("HIREFIRE_DATA_URL") ?? "").replace(/\/+$/, "") || DEFAULT_URL
     const uri = URL.canParse(url) ? new URL(url) : null
     if (!uri || !["http:", "https:"].includes(uri.protocol) || !uri.hostname) {
       throw new RequestError(
@@ -251,4 +244,4 @@ class Client {
   }
 }
 
-module.exports = { Client, RequestError, Response }
+module.exports = { Client, Response }

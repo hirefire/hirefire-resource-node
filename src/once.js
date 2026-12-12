@@ -8,7 +8,7 @@ class Once {
     this._seen = new Map()
   }
 
-  log(level, kind, key, message) {
+  log(level, kind, message, key = null) {
     if (!this._seen.has(kind)) this._seen.set(kind, new Set())
     const seen = this._seen.get(kind)
     if (seen.has(key)) return

@@ -4,6 +4,7 @@ const {
   MissingSamplerError,
   DuplicateDynoError,
   SampleIncompleteError,
+  RequestError,
 } = require("../src/errors")
 const Configuration = require("../src/configuration")
 
@@ -51,6 +52,15 @@ describe("errors", () => {
     expect(error).toBeInstanceOf(Error)
     expect(error.name).toBe("SampleIncompleteError")
     expect(error.message).toBe("what went wrong")
+  })
+
+  test("RequestError carries its name and message", () => {
+    const error = new RequestError("request failed")
+
+    expect(error).toBeInstanceOf(Error)
+    expect(error).toBeInstanceOf(RequestError)
+    expect(error.name).toBe("RequestError")
+    expect(error.message).toBe("request failed")
   })
 
   test("the configuration raises the two errors of the errors module", () => {

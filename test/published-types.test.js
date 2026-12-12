@@ -14,7 +14,11 @@ const INTERNAL = {
     "httpSource",
     "jobQueues",
     "markHttpActive",
+    "once",
+    "resetRequestSource",
     "rqtEnabled",
+    "sampleRequestQueueTime",
+    "samplesRequests",
   ],
 }
 

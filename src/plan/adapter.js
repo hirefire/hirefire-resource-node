@@ -1,6 +1,6 @@
+const Env = require("../env")
 const { installed } = require("../optional")
 const { JQS } = require("../strategy")
-const { presence } = require("../utility")
 
 class Adapter {
   constructor({ macro, packages, strategies, environment = {}, source }) {
@@ -41,7 +41,7 @@ class Adapter {
   connectionOptions() {
     const options = {}
     for (const [option, variable] of Object.entries(this.environment)) {
-      const value = presence(process.env[variable])
+      const value = Env.get(variable)
       if (value) options[option] = value
     }
     return options

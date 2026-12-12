@@ -3,7 +3,8 @@ const http = require("http")
 const nock = require("nock")
 const Configuration = require("../src/configuration")
 const Lease = require("../src/lease")
-const { Client, RequestError, Response } = require("../src/client")
+const { Client, Response } = require("../src/client")
+const { RequestError } = require("../src/errors")
 
 const BASE = "https://data.hirefire.io"
 function configuration(logger = {}) {

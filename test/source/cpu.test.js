@@ -4,14 +4,14 @@ const Usage = require("../../src/source/cpu/usage")
 const MetricsBuffer = require("../../src/buffer")
 
 describe("CPU", () => {
-  let configuration
+  let buffer
 
   beforeEach(() => {
-    configuration = { buffer: new MetricsBuffer() }
+    buffer = new MetricsBuffer()
   })
 
   function cpu(name = "clock") {
-    return new CPU(name, configuration)
+    return new CPU(name, buffer)
   }
 
   function read(seconds, source = "proc") {
@@ -31,7 +31,7 @@ describe("CPU", () => {
     const collector = cpu()
     freezeTime(1000)
     expect(collector.sample()).toBeNull()
-    expect(Object.keys(configuration.buffer.flush())).toHaveLength(0)
+    expect(Object.keys(buffer.flush())).toHaveLength(0)
   })
 
   test("second sample buffers normalized percentage", () => {
@@ -44,7 +44,7 @@ describe("CPU", () => {
     freezeTime(1001)
     collector.sample()
 
-    expect(configuration.buffer.flush().clock.cpu).toEqual({ 1001: 50.0 })
+    expect(buffer.flush().clock.cpu).toEqual({ 1001: 50.0 })
   })
 
   test("normalizes by available cpus", () => {
@@ -57,7 +57,7 @@ describe("CPU", () => {
     freezeTime(1001)
     collector.sample()
 
-    expect(configuration.buffer.flush().worker.cpu).toEqual({ 1001: 25.0 })
+    expect(buffer.flush().worker.cpu).toEqual({ 1001: 25.0 })
   })
 
   test("normalizes by fractional available cpus", () => {
@@ -70,7 +70,7 @@ describe("CPU", () => {
     freezeTime(1001)
     collector.sample()
 
-    expect(configuration.buffer.flush().clock.cpu).toEqual({ 1001: 50.0 })
+    expect(buffer.flush().clock.cpu).toEqual({ 1001: 50.0 })
   })
 
   test("sample rounds percentage to two decimal places", () => {
@@ -83,7 +83,7 @@ describe("CPU", () => {
     freezeTime(1001)
     collector.sample()
 
-    expect(configuration.buffer.flush().clock.cpu).toEqual({ 1001: 33.33 })
+    expect(buffer.flush().clock.cpu).toEqual({ 1001: 33.33 })
   })
 
   test("sample rounds exact half up to two decimal places", () => {
@@ -96,7 +96,7 @@ describe("CPU", () => {
     freezeTime(1001)
     collector.sample()
 
-    expect(configuration.buffer.flush().clock.cpu).toEqual({ 1001: 1.13 })
+    expect(buffer.flush().clock.cpu).toEqual({ 1001: 1.13 })
   })
 
   test("clamps to 100 percent", () => {
@@ -109,7 +109,7 @@ describe("CPU", () => {
     freezeTime(1001)
     collector.sample()
 
-    expect(configuration.buffer.flush().clock.cpu).toEqual({ 1001: 100.0 })
+    expect(buffer.flush().clock.cpu).toEqual({ 1001: 100.0 })
   })
 
   test("a process that used no cpu between two samples reports zero", () => {
@@ -122,7 +122,7 @@ describe("CPU", () => {
     freezeTime(1001)
     collector.sample()
 
-    expect(configuration.buffer.flush().clock.cpu).toEqual({ 1001: 0 })
+    expect(buffer.flush().clock.cpu).toEqual({ 1001: 0 })
   })
 
   test("divides the cpu time by the seconds between two samples", () => {
@@ -135,7 +135,7 @@ describe("CPU", () => {
     freezeTime(1004)
     collector.sample()
 
-    expect(configuration.buffer.flush().clock.cpu).toEqual({ 1004: 25.0 })
+    expect(buffer.flush().clock.cpu).toEqual({ 1004: 25.0 })
   })
 
   test("negative usage delta skips and reseeds the baseline", () => {
@@ -150,7 +150,7 @@ describe("CPU", () => {
     freezeTime(1002)
     collector.sample()
 
-    expect(configuration.buffer.flush().clock.cpu).toEqual({ 1002: 50.0 })
+    expect(buffer.flush().clock.cpu).toEqual({ 1002: 50.0 })
   })
 
   test("source change skips and reseeds the baseline", () => {
@@ -169,7 +169,7 @@ describe("CPU", () => {
     freezeTime(1002)
     collector.sample()
 
-    expect(configuration.buffer.flush().clock.cpu).toEqual({ 1002: 50.0 })
+    expect(buffer.flush().clock.cpu).toEqual({ 1002: 50.0 })
   })
 
   test("skips sample when usage unavailable", () => {
@@ -181,7 +181,7 @@ describe("CPU", () => {
     collector.sample()
     freezeTime(1001)
     expect(collector.sample()).toBeNull()
-    expect(Object.keys(configuration.buffer.flush())).toHaveLength(0)
+    expect(Object.keys(buffer.flush())).toHaveLength(0)
   })
 
   test("non positive elapsed delta skips the sample", () => {
@@ -192,7 +192,7 @@ describe("CPU", () => {
     freezeTime(1000)
     collector.sample()
     expect(collector.sample()).toBeNull()
-    expect(Object.keys(configuration.buffer.flush())).toHaveLength(0)
+    expect(Object.keys(buffer.flush())).toHaveLength(0)
   })
 
   test("elapsed delta uses the monotonic clock not wall time", () => {
@@ -208,7 +208,7 @@ describe("CPU", () => {
     collector.sample()
     collector.sample()
 
-    expect(configuration.buffer.flush().clock.cpu).toEqual({ 1000: 50.0 })
+    expect(buffer.flush().clock.cpu).toEqual({ 1000: 50.0 })
   })
 
   test("skips sample when available cpus is null", () => {
@@ -220,7 +220,7 @@ describe("CPU", () => {
     collector.sample()
     freezeTime(1001)
     expect(collector.sample()).toBeNull()
-    expect(Object.keys(configuration.buffer.flush())).toHaveLength(0)
+    expect(Object.keys(buffer.flush())).toHaveLength(0)
   })
 
   test("skips sample when available cpus is zero", () => {
@@ -232,7 +232,7 @@ describe("CPU", () => {
     collector.sample()
     freezeTime(1001)
     expect(collector.sample()).toBeNull()
-    expect(Object.keys(configuration.buffer.flush())).toHaveLength(0)
+    expect(Object.keys(buffer.flush())).toHaveLength(0)
   })
 
   test("recovers after an initially unavailable usage source", () => {
@@ -247,6 +247,6 @@ describe("CPU", () => {
     freezeTime(1002)
     collector.sample()
 
-    expect(configuration.buffer.flush().clock.cpu).toEqual({ 1002: 50.0 })
+    expect(buffer.flush().clock.cpu).toEqual({ 1002: 50.0 })
   })
 })

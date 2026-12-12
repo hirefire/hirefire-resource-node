@@ -222,17 +222,23 @@ describe("Plan entry", () => {
     process.env.HIREFIRE_T_URL = "redis://127.0.0.1:6379/2"
 
     try {
-      expect(entry({ strategy: "jql" }).working).toBe(true)
-      expect(entry({ options: { skip_working: true } }).working).toBe(true)
-      expect(entry().working).toBe(false)
-      expect(entry({ options: { skip_working: false } }).working).toBe(false)
-      expect(entry({ adapter: "plain", strategy: "jql" }).working).toBe(false)
+      expect(entry({ strategy: "jql" }).samplesWorking).toBe(true)
+      expect(entry({ options: { skip_working: true } }).samplesWorking).toBe(
+        true,
+      )
+      expect(entry().samplesWorking).toBe(false)
+      expect(entry({ options: { skip_working: false } }).samplesWorking).toBe(
+        false,
+      )
+      expect(entry({ adapter: "plain", strategy: "jql" }).samplesWorking).toBe(
+        false,
+      )
       expect(
         await entry({
           strategy: "jql",
           queues: ["default", "mailer"],
           options: { skip_working: true },
-        }).callWorking(),
+        }).working(),
       ).toBe(3)
       expect(jobQueueWorking.mock.calls).toEqual([
         ["default", "mailer", { connection: "redis://127.0.0.1:6379/2" }],

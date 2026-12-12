@@ -1,0 +1,109 @@
+const { coerceSample, formatSampleValue } = require("../src/sample")
+
+describe("sample", () => {
+  test.each([
+    [0, 0],
+    [7, 7],
+    [0.0, 0],
+    [1.5, 1.5],
+    [0n, 0],
+    [42n, 42],
+  ])(
+    "a finite number or bigint of zero or more is a sample (%p)",
+    (value, expected) => {
+      expect(coerceSample(value)).toBe(expected)
+    },
+  )
+
+  test.each([
+    true,
+    false,
+    null,
+    undefined,
+    [1],
+    {},
+    -1,
+    -0.5,
+    -1n,
+    NaN,
+    Infinity,
+    -Infinity,
+    10n ** 400n,
+  ])(
+    "a value that is not a finite number of zero or more is no sample (%p)",
+    (value) => {
+      expect(coerceSample(value)).toBeNull()
+    },
+  )
+
+  test.each([
+    ["0", 0],
+    [" 42\n", 42],
+    ["\t7\r\n", 7],
+    ["007", 7],
+    ["010", 10],
+    ["1.123", 1.123],
+    ["1.50", 1.5],
+    ["5.0", 5],
+  ])(
+    "a string that is a plain decimal number is that number (%p)",
+    (text, expected) => {
+      expect(coerceSample(text)).toBe(expected)
+    },
+  )
+
+  test.each([
+    "",
+    " ",
+    "-1",
+    "+5",
+    ".5",
+    "5.",
+    "1e3",
+    "0x10",
+    "1_000",
+    "NaN",
+    "Infinity",
+    "inf",
+    "5 jobs",
+    "1 2",
+    "\u0663",
+    "\u00a05",
+    "1" + "0".repeat(400),
+    "1" + "0".repeat(400) + ".5",
+  ])(
+    "a string that is not a plain decimal number is no sample (%p)",
+    (text) => {
+      expect(coerceSample(text)).toBeNull()
+    },
+  )
+
+  test("a rejected value is named with its type", () => {
+    expect(formatSampleValue("many")).toBe('string("many")')
+    expect(formatSampleValue(null)).toBe('null("null")')
+  })
+
+  test("a rejected value of 64 bytes is printed in full and a longer one is cut", () => {
+    expect(formatSampleValue("a".repeat(64))).toBe(
+      `string("${"a".repeat(64)}")`,
+    )
+    expect(formatSampleValue("a".repeat(65))).toBe(
+      `string("${"a".repeat(64)}…")`,
+    )
+  })
+
+  test("a cut inside a character of several bytes leaves a valid text", () => {
+    expect(formatSampleValue("a" + "é".repeat(40))).toBe(
+      `string("a${"é".repeat(31)}\uFFFD…")`,
+    )
+  })
+
+  test("a value that cannot be printed is named by its type alone", () => {
+    const unprintable = {
+      toString() {
+        throw new Error("no text")
+      },
+    }
+    expect(formatSampleValue(unprintable)).toBe("object")
+  })
+})

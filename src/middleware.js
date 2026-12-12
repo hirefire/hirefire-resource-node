@@ -1,20 +1,20 @@
 const HireFire = require(".")
+const Env = require("./env")
 const { formatError } = require("./log")
-const { presence } = require("./utility")
 
 const REQUEST_QUEUE_TIME_LIMIT = 60000
 const measured = new WeakSet()
 
 function processHeaders(request) {
   try {
-    if (!HireFire._samplesRequests()) return
+    if (!HireFire.configuration.samplesRequests()) return
     const trackable = request != null && typeof request === "object"
     if (trackable && measured.has(request)) return
 
     const headers = request?.headers
     const header =
-      presence(headers?.["x-request-start"]) ||
-      presence(headers?.["x-queue-start"])
+      Env.clean(headers?.["x-request-start"]) ||
+      Env.clean(headers?.["x-queue-start"])
     if (header === null) return
 
     record(header, trackable ? request : null)
@@ -25,15 +25,15 @@ function processHeaders(request) {
 
 function processRequestQueueTime(requestStart, queueStart, request) {
   try {
-    if (!HireFire._samplesRequests()) return
+    if (!HireFire.configuration.samplesRequests()) return
     const trackable = request != null && typeof request === "object"
     if (trackable && measured.has(request)) return
 
     const rawStart =
       typeof requestStart === "function" ? requestStart() : requestStart
     const header =
-      presence(rawStart) ||
-      presence(typeof queueStart === "function" ? queueStart() : queueStart)
+      Env.clean(rawStart) ||
+      Env.clean(typeof queueStart === "function" ? queueStart() : queueStart)
     if (header === null) return
 
     record(header, trackable ? request : null)
@@ -47,19 +47,15 @@ function record(header, request) {
   if (requestQueueTime === null) return
   if (request) measured.add(request)
 
-  const configuration = HireFire.configuration
-  configuration.markHttpActive()
-  const source = configuration._resolveRequestSource()
-  if (source) source.sample(requestQueueTime)
-  configuration.dispatcher.start()
+  HireFire.configuration.sampleRequestQueueTime(requestQueueTime)
 }
 
 function logMiddlewareError(error) {
-  HireFire.configuration._once.log(
+  HireFire.configuration.once.log(
     "error",
     "middleware_error",
-    error?.constructor?.name,
     () => `[HireFire] Middleware error: ${formatError(error)}`,
+    error?.constructor?.name,
   )
 }
 
