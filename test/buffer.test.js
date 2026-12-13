@@ -176,6 +176,28 @@ describe("MetricsBuffer", () => {
     expect(buffer.flush().web.rqt).toEqual({})
   })
 
+  test("handles prototype property names without polluting Object.prototype", () => {
+    freezeTime(100)
+    for (const name of ["__proto__", "constructor", "toString"]) {
+      buffer.sample(name, "rqt", 10)
+      buffer.sample(name, "jqs", 4)
+      buffer.repopulate(name, "rqt", { 100: { sum: 20, count: 2 } })
+    }
+    buffer.absorb({
+      __proto__: { jqs: { 99: 7 } },
+      constructor: { rqt: { 100: { sum: 5, count: 1 } } },
+    })
+
+    const data = buffer.flush()
+    expect(Object.getPrototypeOf(data)).toBeNull()
+    expect(Object.prototype.rqt).toBeUndefined()
+    expect(Object.prototype.jqs).toBeUndefined()
+    expect(data["__proto__"].rqt[100]).toEqual({ sum: 30, count: 3 })
+    expect(data["__proto__"].jqs[100]).toBe(4)
+    expect(data.constructor.rqt[100]).toEqual({ sum: 35, count: 4 })
+    expect(data.toString.jqs[100]).toBe(4)
+  })
+
   describe("a series that is sampled for longer than it is flushed", () => {
     function sampleAt(...seconds) {
       for (const second of seconds) {

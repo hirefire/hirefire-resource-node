@@ -8,6 +8,7 @@ const { withEnv } = require("../../support")
 const { useFakeClock } = require("../helpers")
 
 const COLUMNS = ["blocked", "expire_in", "expire_seconds", "heartbeat_seconds"]
+const ISOLATED_ENV = ["DYNO", "PGSSLMODE", "HIREFIRE_PG_BOSS_SCHEMA"]
 const CLEAN_SSL_ENV = {
   DYNO: undefined,
   PGSSLMODE: undefined,
@@ -20,6 +21,7 @@ describe("pg-boss connection lifecycle", () => {
   let query
   let on
   let poolSpy
+  let savedEnv
   let clock = Date.now()
 
   function columns(...names) {
@@ -34,6 +36,11 @@ describe("pg-boss connection lifecycle", () => {
   }
 
   beforeEach(() => {
+    savedEnv = {}
+    for (const key of ISOLATED_ENV) {
+      savedEnv[key] = process.env[key]
+      delete process.env[key]
+    }
     clock += 120_000
     useFakeClock(clock)
     end = jest.fn().mockResolvedValue(undefined)
@@ -47,6 +54,10 @@ describe("pg-boss connection lifecycle", () => {
   })
 
   afterEach(() => {
+    for (const key of ISOLATED_ENV) {
+      if (savedEnv[key] === undefined) delete process.env[key]
+      else process.env[key] = savedEnv[key]
+    }
     jest.useRealTimers()
   })
 

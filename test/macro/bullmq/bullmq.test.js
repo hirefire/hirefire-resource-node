@@ -153,6 +153,25 @@ describe("BullMQ", () => {
     expect(await jobQueueSize("default", { connection: redisURL })).toBe(1)
   })
 
+  test("an unpaused queue subtracts a BullMQ 4 wait marker and does not affect another queue", async () => {
+    await redis.rpush("bull:default:wait", "0:0")
+    await mailerQueue.add("liveJob", {})
+
+    expect(await jobQueueSize("default", { connection: redisURL })).toBe(0)
+    expect(
+      await jobQueueSize("default", "mailer", { connection: redisURL }),
+    ).toBe(1)
+
+    await defaultQueue.add("liveJob", {})
+    await redis.del("bull:default:wait")
+    await redis.rpush("bull:default:wait", "job-1", "0:0")
+
+    expect(await jobQueueSize("default", { connection: redisURL })).toBe(1)
+    expect(
+      await jobQueueSize("default", "mailer", { connection: redisURL }),
+    ).toBe(2)
+  })
+
   test("a paused worker does not pause the queue", async () => {
     const worker = new Worker("default", async () => {}, {
       connection: queueConnection(),

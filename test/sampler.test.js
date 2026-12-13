@@ -88,20 +88,20 @@ describe("Sampler", () => {
     expect(recorded()).toEqual({ zero: { jql: 0 }, fraction: { jql: 1.5 } })
   })
 
-  test("a long rejected value is cut at 64 bytes in the log", async () => {
-    const values = ["a".repeat(64), "x" + "b".repeat(64)]
-    config().dyno("worker", () => values.shift())
+  test("coerces valid BigInt and numeric string samples and drops invalid values with a formatted preview", async () => {
+    config().dyno("big", async () => 5n)
+    config().dyno("text", async () => " 42\n")
+    config().dyno("bad", () => "10 jobs")
 
-    await samplePlan([local("worker")])
-    await samplePlan([local("worker")])
+    await samplePlan([
+      local("big", "jqs"),
+      local("text", "jqs"),
+      local("bad", "jql"),
+    ])
 
+    expect(recorded()).toEqual({ big: { jqs: 5 }, text: { jqs: 42 } })
     expect(messages("error")).toEqual([
-      `[HireFire] The sampler for "worker" returned string("${"a".repeat(
-        64,
-      )}"), expected a non-negative number. Sample dropped.`,
-      `[HireFire] The sampler for "worker" returned string("x${"b".repeat(
-        63,
-      )}…"), expected a non-negative number. Sample dropped.`,
+      '[HireFire] The sampler for "bad" returned string("10 jobs"), expected a non-negative number. Sample dropped.',
     ])
   })
 
@@ -150,135 +150,6 @@ describe("Sampler", () => {
       '[HireFire] A Worker Library is configured for "mai\\x85ler" in the HireFire UI, so config.dyno("mai\\x85ler") ' +
         "with a local sampler is ignored. You can remove that local configuration. " +
         "The Worker Library is used instead.",
-    ])
-  })
-
-  test.each([
-    ["32 characters of two bytes", "é".repeat(32), "é".repeat(32)],
-    ["40 characters of two bytes", "é".repeat(40), `${"é".repeat(32)}…`],
-    [
-      "a character that the cut divides",
-      `a${"é".repeat(32)}`,
-      `a${"é".repeat(31)}\ufffd…`,
-    ],
-  ])(
-    "the log keeps 64 bytes of a rejected value that holds %s",
-    async (_, value, preview) => {
-      config().dyno("worker", () => value)
-
-      await samplePlan([local("worker")])
-
-      expect(messages("error")).toEqual([
-        `[HireFire] The sampler for "worker" returned string("${preview}"), expected a non-negative number. Sample dropped.`,
-      ])
-    },
-  )
-
-  test.each([
-    [5n, 5],
-    [0n, 0],
-    [2n ** 64n, 18446744073709552000],
-  ])("a BigInt of %s is recorded as the number %s", async (value, number) => {
-    config().dyno("worker", async () => value)
-
-    await samplePlan([local("worker", "jqs")])
-
-    expect(recorded()).toEqual({ worker: { jqs: number } })
-    expect(lines).toEqual([])
-  })
-
-  test.each([
-    ["0", 0],
-    [" 42\n", 42],
-    ["\t7\r\n", 7],
-    ["007", 7],
-    ["010", 10],
-    ["1.123", 1.123],
-    ["1.50", 1.5],
-  ])("a string of %j is recorded as the number %s", async (text, number) => {
-    config().dyno("worker", async () => text)
-
-    await samplePlan([local("worker", "jqs")])
-
-    expect(recorded()).toEqual({ worker: { jqs: number } })
-    expect(lines).toEqual([])
-  })
-
-  test.each([
-    "",
-    " ",
-    "-1",
-    "+5",
-    ".5",
-    "5.",
-    "1e3",
-    "0x10",
-    "1_000",
-    "NaN",
-    "Infinity",
-    "5 jobs",
-    "1 2",
-    "\u0663",
-    "\u00a05",
-    `1${"0".repeat(400)}`,
-  ])("a string of %j is dropped", async (text) => {
-    config().dyno("worker", () => text)
-
-    await samplePlan([local("worker", "jqs")])
-
-    expect(recorded()).toEqual({})
-    expect(messages("error")).toHaveLength(1)
-  })
-
-  test("a BigInt past the largest number is dropped", async () => {
-    config().dyno("worker", () => 10n ** 400n)
-
-    await samplePlan([local("worker", "jqs")])
-
-    expect(recorded()).toEqual({})
-    expect(messages("error")).toEqual([
-      `[HireFire] The sampler for "worker" returned bigint("1${"0".repeat(
-        63,
-      )}…"), expected a non-negative number. Sample dropped.`,
-    ])
-  })
-
-  test("a value that is not a number from zero up is dropped and named in the log", async () => {
-    const values = ["10 jobs", null, -1, Infinity, NaN, true, undefined, -5n]
-    const count = values.length
-    config().dyno("worker", () => values.shift())
-
-    for (let i = 0; i < count; i++) await samplePlan([local("worker")])
-
-    expect(recorded()).toEqual({})
-    expect(messages("error")).toEqual(
-      [
-        'string("10 jobs")',
-        'null("null")',
-        'number("-1")',
-        'number("Infinity")',
-        'number("NaN")',
-        'boolean("true")',
-        'undefined("undefined")',
-        'bigint("-5")',
-      ].map(
-        (value) =>
-          `[HireFire] The sampler for "worker" returned ${value}, expected a non-negative number. Sample dropped.`,
-      ),
-    )
-  })
-
-  test("a value whose text cannot be read is named by its type", async () => {
-    config().dyno("worker", () => ({
-      toString() {
-        throw new Error("no text")
-      },
-    }))
-
-    await samplePlan([local("worker")])
-
-    expect(messages("error")).toEqual([
-      '[HireFire] The sampler for "worker" returned object, expected a non-negative number. Sample dropped.',
     ])
   })
 

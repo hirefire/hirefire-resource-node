@@ -131,9 +131,11 @@ let freshConnections = 0
 
 function freshOpts(options = {}) {
   freshConnections += 1
+  const url = new URL(postgresURL)
+  url.searchParams.set("application_name", `hf_fresh_${freshConnections}`)
   return {
     ...options,
-    connection: `${postgresURL}?application_name=hf_fresh_${freshConnections}`,
+    connection: url.toString(),
     schema: SCHEMA,
   }
 }

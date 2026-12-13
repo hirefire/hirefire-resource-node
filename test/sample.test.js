@@ -8,6 +8,7 @@ describe("sample", () => {
     [1.5, 1.5],
     [0n, 0],
     [42n, 42],
+    [2n ** 64n, 18446744073709552000],
   ])(
     "a finite number or bigint of zero or more is a sample (%p)",
     (value, expected) => {
@@ -81,6 +82,15 @@ describe("sample", () => {
   test("a rejected value is named with its type", () => {
     expect(formatSampleValue("many")).toBe('string("many")')
     expect(formatSampleValue(null)).toBe('null("null")')
+    expect(formatSampleValue(-1)).toBe('number("-1")')
+    expect(formatSampleValue(Infinity)).toBe('number("Infinity")')
+    expect(formatSampleValue(NaN)).toBe('number("NaN")')
+    expect(formatSampleValue(true)).toBe('boolean("true")')
+    expect(formatSampleValue(undefined)).toBe('undefined("undefined")')
+    expect(formatSampleValue(-5n)).toBe('bigint("-5")')
+    expect(formatSampleValue("no\u{2028}pe\x85")).toBe(
+      'string("no\\u2028pe\\x85")',
+    )
   })
 
   test("a rejected value of 64 bytes is printed in full and a longer one is cut", () => {
@@ -90,11 +100,18 @@ describe("sample", () => {
     expect(formatSampleValue("a".repeat(65))).toBe(
       `string("${"a".repeat(64)}…")`,
     )
+    expect(formatSampleValue("é".repeat(32))).toBe(
+      `string("${"é".repeat(32)}")`,
+    )
+    expect(formatSampleValue("é".repeat(40))).toBe(
+      `string("${"é".repeat(32)}…")`,
+    )
+    expect(formatSampleValue(10n ** 400n)).toBe(`bigint("1${"0".repeat(63)}…")`)
   })
 
   test("a cut inside a character of several bytes leaves a valid text", () => {
-    expect(formatSampleValue("a" + "é".repeat(40))).toBe(
-      `string("a${"é".repeat(31)}\uFFFD…")`,
+    expect(formatSampleValue("a" + "é".repeat(32))).toBe(
+      `string("a${"é".repeat(31)}\u{FFFD}…")`,
     )
   })
 

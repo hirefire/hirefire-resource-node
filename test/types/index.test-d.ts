@@ -75,7 +75,9 @@ expectType<errors.RequestError>(new errors.RequestError("x"))
 
 const next = () => {}
 expectType<void>(expressMiddleware({}, {}, next))
+expectError(expressMiddleware({}, {}))
 expectType<void>(connectMiddleware({}, {}, next))
+expectError(connectMiddleware({}, {}))
 expectType<Promise<void>>(
   koaMiddleware({ request: { headers: {} } }, async () => {}),
 )
@@ -85,14 +87,22 @@ expectType<Promise<void>>(
     async (): Promise<unknown> => undefined,
   ),
 )
+expectError(koaMiddleware({ request: { headers: {} } }))
 expectType<Promise<void>>(fastifyMiddleware({}))
 expectType<Promise<void>>(fastifyMiddleware({}, {}))
+expectError(fastifyMiddleware())
 expectType<(nextRequest: any) => any>(nextMiddleware.middleware)
+expectType<any>(nextMiddleware.middleware({}))
+expectError(nextMiddleware.middleware())
 expectType<
   (
     userMiddleware: nextMiddleware.NextMiddleware,
   ) => nextMiddleware.NextMiddleware
 >(nextMiddleware.withHireFire)
+expectType<nextMiddleware.NextMiddleware>(
+  nextMiddleware.withHireFire((req, event) => [req, event]),
+)
+expectError(nextMiddleware.withHireFire("not-a-middleware"))
 
 expectType<Promise<number>>(bullmq.jobQueueSize())
 expectType<Promise<number>>(bullmq.jobQueueSize("default"))

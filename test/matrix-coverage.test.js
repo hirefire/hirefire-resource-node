@@ -42,6 +42,18 @@ describe("matrix coverage", () => {
     expect(orphans).toEqual([])
   })
 
+  test("every test/middleware test.js is claimed by an integrations test prefix", () => {
+    const files = walkTests(
+      path.join(root, "test", "middleware"),
+      "test/middleware",
+    )
+    const prefixes = integrationPrefixes()
+    const orphans = files.filter(
+      (file) => !prefixes.some((prefix) => matchesPrefix(file, prefix)),
+    )
+    expect(orphans).toEqual([])
+  })
+
   test("each test file matches at most one integration prefix", () => {
     const files = walkTests(path.join(root, "test"), "test")
     const prefixes = integrationPrefixes()
