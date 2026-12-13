@@ -178,8 +178,8 @@ describe("Client", () => {
     },
   )
 
-  test("blank and slash only data url falls back to default", async () => {
-    for (const value of ["", "   ", "/", "///"]) {
+  test("blank data url falls back to default", async () => {
+    for (const value of ["", "   "]) {
       process.env.HIREFIRE_DATA_URL = value
       const scope = nock(BASE).post("/metrics/ingest").reply(200)
       await client.submitSamples(BODY)
@@ -243,7 +243,14 @@ describe("Client", () => {
     await expect(new Client({ token: "t" }).close()).resolves.toBeUndefined()
   })
 
-  test.each(["data.example.com", "ftp://data.example.com", "http://", "//x"])(
+  test.each([
+    "data.example.com",
+    "ftp://data.example.com",
+    "http://",
+    "//x",
+    "/",
+    "///",
+  ])(
     "a data url of %j fails the request with an error that names the variable",
     async (value) => {
       process.env.HIREFIRE_DATA_URL = value

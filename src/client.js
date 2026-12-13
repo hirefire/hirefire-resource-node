@@ -235,8 +235,8 @@ class Client {
   }
 
   _baseUrl() {
-    const url =
-      (Env.get("HIREFIRE_DATA_URL") ?? "").replace(/\/+$/, "") || DEFAULT_URL
+    const raw = Env.get("HIREFIRE_DATA_URL")
+    const url = raw === null ? DEFAULT_URL : raw.replace(/\/+$/, "")
     const uri = URL.canParse(url) ? new URL(url) : null
     if (!uri || !["http:", "https:"].includes(uri.protocol) || !uri.hostname) {
       throw new RequestError(
