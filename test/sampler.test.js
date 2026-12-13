@@ -409,17 +409,50 @@ describe("Sampler", () => {
   })
 
   test("the running jobs that return after the round is no longer live are dropped", async () => {
+    const jobQueueWorking = jest.fn(async () => 3)
     Plan.ADAPTERS.fake = planAdapter({
       jobQueueLatency: async () => 2.5,
-      jobQueueWorking: async () => 3,
+      jobQueueWorking,
     })
-    const live = [true, true, false]
+    const live = [true, true, true, false]
 
     await samplePlan([planned("worker", { strategy: "jql" })], () =>
       live.shift(),
     )
 
+    expect(jobQueueWorking).toHaveBeenCalledTimes(1)
     expect(recorded()).toEqual({ worker: { jql: 2.5 } })
+  })
+
+  test("running jobs are not sampled when the round stops being live during the adapter sample", async () => {
+    const jobQueueWorking = jest.fn(async () => 3)
+    let isLive = true
+    Plan.ADAPTERS.fake = planAdapter({
+      jobQueueLatency: async () => {
+        isLive = false
+        return 2.5
+      },
+      jobQueueWorking,
+    })
+
+    await samplePlan([planned("worker", { strategy: "jql" })], () => isLive)
+
+    expect(jobQueueWorking).not.toHaveBeenCalled()
+    expect(recorded()).toEqual({})
+
+    isLive = true
+    Plan.ADAPTERS.fake = planAdapter({
+      jobQueueLatency: async () => {
+        isLive = false
+        throw new Error("timeout")
+      },
+      jobQueueWorking,
+    })
+
+    await samplePlan([planned("worker", { strategy: "jql" })], () => isLive)
+
+    expect(jobQueueWorking).not.toHaveBeenCalled()
+    expect(recorded()).toEqual({})
   })
 
   test("an adapter entry wins over a local sampler of the same name and says so once", async () => {

@@ -113,7 +113,7 @@ class Sampler {
     await this._record("Plan sampler", entry.name, entry.strategy, live, () =>
       entry.call(),
     )
-    if (entry.samplesWorking) {
+    if (entry.samplesWorking && live()) {
       await this._record("Plan working sampler", entry.name, WRK, live, () =>
         entry.working(),
       )
