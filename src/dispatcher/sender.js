@@ -140,12 +140,17 @@ class Sender {
 
     if (response.tooLarge) {
       this._dropOversizedPayload(body, watermark, trace, true)
+      this._dispatchFailures.recovered()
+    } else if (response.unauthorized) {
+      this._advance(watermark)
+      this._clearTrace(trace)
+      this._dispatchFailures.reset()
     } else {
       this._advance(watermark)
       this._clearTrace(trace)
       this._payloadDrops.recovered()
+      this._dispatchFailures.recovered()
     }
-    this._dispatchFailures.recovered()
   }
 
   _advance(watermark) {

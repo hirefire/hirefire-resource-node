@@ -38,6 +38,10 @@ class FailureLog {
         `${this._label} recovered after ${this.count} failed attempts.`,
       )
     }
+    this.reset()
+  }
+
+  reset() {
     this.count = 0
     this._loggedAt = null
   }

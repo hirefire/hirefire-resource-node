@@ -243,6 +243,58 @@ describe("Sender", () => {
     ])
   })
 
+  test("401 unauthorized resets dispatch failures silently and does not recover payload drops", async () => {
+    process.env.DYNO = "web.1"
+    const sender = makeSender(() => true)
+
+    nock(BASE)
+      .post("/metrics/ingest")
+      .reply(500)
+      .post("/metrics/ingest")
+      .reply(500)
+      .post("/metrics/ingest")
+      .reply(401)
+      .post("/metrics/ingest")
+      .reply(413)
+      .post("/metrics/ingest")
+      .reply(413)
+      .post("/metrics/ingest")
+      .reply(401)
+
+    freezeTime(1000)
+    await sender.report()
+    freezeTime(1002)
+    await sender.report()
+    expect(sender.failing).toBe(true)
+
+    sender.trace({ wave_ms: 1, ops: [] })
+    freezeTime(1006)
+    await sender.report()
+
+    expect(sender.failing).toBe(false)
+    expect(lines.filter(([, m]) => m.includes("recovered"))).toEqual([])
+
+    freezeTime(1007)
+    await sender.report()
+    freezeTime(1008)
+    await sender.report()
+    freezeTime(1009)
+    await sender.report()
+
+    expect(lines.filter(([, m]) => m.includes("recovered"))).toEqual([])
+
+    const bodies = captureIngest()
+    freezeTime(1010)
+    await sender.report()
+
+    expect(bodies).toHaveLength(1)
+    expect(bodies[0][0].metrics.rqt).toEqual({ 1010: [] })
+    expect(bodies[0][0].sample_trace).toBeUndefined()
+    expect(lines.filter(([, m]) => m.includes("recovered"))).toEqual([
+      ["info", "[HireFire] Metrics payload recovered after 2 failed attempts."],
+    ])
+  })
+
   test("strips sample trace when trace pushes payload over the limit and clears trace after send", async () => {
     process.env.DYNO = "web.1"
     const bodies = captureIngest()

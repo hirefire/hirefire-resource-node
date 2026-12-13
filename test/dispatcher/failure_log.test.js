@@ -90,6 +90,23 @@ describe("FailureLog", () => {
     ])
   })
 
+  test("reset clears the failure count and interval without logging recovery", () => {
+    failAt(0)
+    failAt(1)
+    failureLog.reset()
+
+    expect(failureLog.count).toBe(0)
+    expect(lines).toEqual([
+      ["error", "[HireFire] Dispatch error: RangeError: down"],
+    ])
+
+    failAt(2)
+    expect(lines).toEqual([
+      ["error", "[HireFire] Dispatch error: RangeError: down"],
+      ["error", "[HireFire] Dispatch error: RangeError: down"],
+    ])
+  })
+
   test("a recorded message is logged as given and limited like a failure", () => {
     freezeTime(1000)
     failureLog.record("Dropped a payload.")
