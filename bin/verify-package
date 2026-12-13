@@ -23,11 +23,6 @@ if (locked.length > 0) {
   fail(`package-lock.json version ${locked[0]} != ${pkg.version}`)
 }
 
-const indexDts = path.join(root, "types", "index.d.ts")
-if (!fs.existsSync(indexDts) || fs.statSync(indexDts).size === 0) {
-  fail("types/index.d.ts missing or empty")
-}
-
 const requiredDocs = ["LICENSE", "README.md", "CHANGELOG.md"]
 const required = new Set(["types/index.d.ts", ...requiredDocs])
 for (const entry of Object.values(pkg.exports)) {
@@ -53,14 +48,14 @@ if (!Array.isArray(parsed)) {
   parsed = [parsed]
 }
 const packed = parsed[0] || {}
-if (packed.name && packed.name !== pkg.name) {
+if (packed.name !== pkg.name) {
   fail(`packed name ${packed.name} != ${pkg.name}`)
 }
-if (packed.version && packed.version !== pkg.version) {
+if (packed.version !== pkg.version) {
   fail(`packed version ${packed.version} != ${pkg.version}`)
 }
 const expectedTarball = `${pkg.name}-${pkg.version}.tgz`
-if (packed.filename && packed.filename !== expectedTarball) {
+if (packed.filename !== expectedTarball) {
   fail(`packed filename ${packed.filename} != ${expectedTarball}`)
 }
 const files = (packed.files || []).map((file) =>

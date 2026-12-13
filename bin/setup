@@ -5,4 +5,4 @@ cd "$(dirname "$0")/.."
 bin/services up
 
 mise install
-mise exec -- npm install
+mise exec -- npm ci

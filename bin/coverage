@@ -150,9 +150,16 @@ rows.push(`files no cell loads: ${unloaded.join(", ") || "none"}`)
 rows.push(`cells without coverage data: ${emptyCells.join(", ") || "none"}`)
 console.log(rows.join("\n"))
 
+const problems = []
+if (unloaded.length > 0) {
+  problems.push(`files no cell loads: ${unloaded.join(", ")}`)
+}
 if (rate(totals.lines) < LINE_FLOOR || rate(totals.branches) < BRANCH_FLOOR) {
-  console.error(
+  problems.push(
     `coverage is below the floor of ${LINE_FLOOR}% of lines and ${BRANCH_FLOOR}% of branches`,
   )
+}
+if (problems.length > 0) {
+  console.error(problems.join("\n"))
   process.exit(1)
 }
