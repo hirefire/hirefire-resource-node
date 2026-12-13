@@ -6,7 +6,7 @@ const MetricsBuffer = require("./buffer")
 const Env = require("./env")
 const Dispatcher = require("./dispatcher")
 const Identity = require("./identity")
-const { Once } = require("./log")
+const { Once, oneLine } = require("./log")
 const { MissingSamplerError, DuplicateDynoError } = require("./errors")
 
 const { MAX_NAME_BYTES } = Identity
@@ -233,8 +233,12 @@ class Configuration {
       "warn",
       "heroku_conflict",
       () =>
-        `[HireFire] HIREFIRE_SERVICE_NAME (${Identity.explicit()}) does not ` +
-        `match the Heroku DYNO prefix (${Identity.herokuDyno()}). Heroku config vars ` +
+        `[HireFire] HIREFIRE_SERVICE_NAME (${oneLine(
+          Identity.explicit(),
+        )}) does not ` +
+        `match the Heroku DYNO prefix (${oneLine(
+          Identity.herokuDyno(),
+        )}). Heroku config vars ` +
         `are app-wide, so this makes every dyno identify as the same name. Set it inline per ` +
         `process in the Procfile, or unset it to use automatic detection.`,
     )

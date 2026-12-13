@@ -327,6 +327,24 @@ describe("Configuration", () => {
     ).toHaveLength(1)
   })
 
+  test("heroku config var conflict escapes control characters in env values", () => {
+    process.env.DYNO = "worker\r\ninjected.1"
+    process.env.HIREFIRE_SERVICE_NAME = "web\n\u{2028}fake"
+    const lines = capture(config)
+
+    config.httpName
+
+    expect(lines).toEqual([
+      [
+        "warn",
+        "[HireFire] HIREFIRE_SERVICE_NAME (web\\n\\u2028fake) does not " +
+          "match the Heroku DYNO prefix (worker\\r\\ninjected). Heroku config vars " +
+          "are app-wide, so this makes every dyno identify as the same name. Set it inline per " +
+          "process in the Procfile, or unset it to use automatic detection.",
+      ],
+    ])
+  })
+
   describe("dispatchThread", () => {
     test("is on when neither the code nor the variable sets it", () => {
       expect(config.dispatchThread).toBe(true)
