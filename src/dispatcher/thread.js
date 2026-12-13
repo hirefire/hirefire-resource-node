@@ -48,7 +48,8 @@ class Thread {
         "[HireFire] Dispatching from a thread of its own.",
       )
     }
-    return new Thread(configuration, tracing, failed, worker)
+    const thread = new Thread(configuration, tracing, failed, worker)
+    return thread._gone ? null : thread
   }
 
   static file() {
@@ -90,6 +91,7 @@ class Thread {
     this._worker = worker
     this._sampleShippedAt = -Infinity
     this._stopped = null
+    this._closed = null
     this._gone = false
     worker.on("message", (message) => this._receive(message))
     worker.on("error", (error) => this._fail(formatError(error)))
@@ -156,22 +158,24 @@ class Thread {
               `${seconds} seconds. The final flush is skipped.`,
           )
           this._stopped = null
-          this.close()
-          resolve()
+          this.close().finally(resolve)
         },
         (seconds + Thread.STOP_SLACK) * 1000,
       ).unref()
       this._stopped = () => {
+        this._stopped = null
         clearTimeout(timer)
-        this.close()
-        resolve()
+        this.close().finally(resolve)
       }
     })
   }
 
   close() {
     this._release()
-    return this._worker.terminate().then(() => {})
+    return (this._closed ??= this._worker.terminate().then(
+      () => {},
+      () => {},
+    ))
   }
 
   _sampled() {
@@ -196,6 +200,8 @@ class Thread {
   }
 
   _receive(message) {
+    if (this._gone) return
+
     const configuration = this._configuration
     if (message.type === "log") {
       safeLog(configuration.logger, message.level, message.message)
@@ -216,7 +222,7 @@ class Thread {
     if (this._gone) return
     this._release()
     Thread._report(this._configuration, `its thread failed (${reason})`)
-    this._worker.terminate().catch(() => {})
+    this.close()
     this._stopped?.()
     this._failed()
   }

@@ -27,6 +27,7 @@ class Loop {
       clearTimeout(sleeper.timer)
       sleeper.wake()
     }
+    this._sleepers.clear()
   }
 
   pause(seconds = Loop.TICK) {
@@ -57,10 +58,11 @@ class Loop {
   static join(running, seconds) {
     return new Promise((resolve) => {
       const timer = setTimeout(() => resolve(false), seconds * 1000).unref()
-      running.then(() => {
+      const done = () => {
         clearTimeout(timer)
         resolve(true)
-      })
+      }
+      running.then(done, done)
     })
   }
 }

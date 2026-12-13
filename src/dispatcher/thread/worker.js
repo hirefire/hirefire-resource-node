@@ -9,6 +9,7 @@ function serve(port, { hold = 0 } = {}) {
   const sender = new Sender(context, () => context.tracing)
   const loop = new Loop(context)
   let running = null
+  let stopping = false
 
   async function run() {
     if (hold > 0) await loop.pause(hold)
@@ -16,9 +17,12 @@ function serve(port, { hold = 0 } = {}) {
   }
 
   async function stop(seconds) {
+    if (stopping) return
+    stopping = true
     loop.halt()
+    sender.halt()
     try {
-      if (await Loop.join(running, seconds)) {
+      if (!running || (await Loop.join(running, seconds))) {
         await sender.finish()
       } else {
         context.logger.warn(
@@ -27,18 +31,20 @@ function serve(port, { hold = 0 } = {}) {
         )
       }
     } finally {
-      port.postMessage({ type: "stopped" })
+      try {
+        port.postMessage({ type: "stopped" })
+      } catch {}
     }
   }
 
   port.on("message", (message) => {
     if (message.type === "tick") {
       context.absorb(message)
-      running ??= run()
+      if (!stopping) running ??= run()
     } else if (message.type === "trace") {
       sender.trace(message.trace)
     } else {
-      stop(message.seconds)
+      stop(message.seconds).catch(() => {})
     }
   })
 }

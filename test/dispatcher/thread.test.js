@@ -448,6 +448,85 @@ describe("Thread", () => {
       await thread.close()
       expect(buffer.onSample).toBeNull()
     })
+
+    test("close is idempotent and swallows termination rejections", async () => {
+      const worker = fakeWorker()
+      worker.terminate = jest.fn(() => Promise.reject(new Error("gone")))
+      thread = threadOn(worker)
+
+      await expect(
+        Promise.all([thread.close(), thread.close()]),
+      ).resolves.toEqual([undefined, undefined])
+      expect(worker.terminate).toHaveBeenCalledTimes(1)
+    })
+
+    test("finish waits for worker termination before resolving on stop and on timeout", async () => {
+      jest.useFakeTimers()
+      let finishTerminate
+      const worker = fakeWorker({ answers: true })
+      worker.terminate = jest.fn(
+        () =>
+          new Promise((resolve) => {
+            finishTerminate = resolve
+          }),
+      )
+      thread = threadOn(worker)
+
+      let resolved = false
+      const stopping = thread.finish(5).then(() => {
+        resolved = true
+      })
+      await jest.advanceTimersByTimeAsync(0)
+      expect(worker.terminate).toHaveBeenCalledTimes(1)
+      expect(resolved).toBe(false)
+
+      finishTerminate()
+      await stopping
+      expect(resolved).toBe(true)
+
+      let timeoutTerminate
+      const hung = fakeWorker()
+      hung.terminate = jest.fn(
+        () =>
+          new Promise((resolve) => {
+            timeoutTerminate = resolve
+          }),
+      )
+      thread = threadOn(hung)
+      let timedOut = false
+      const waiting = thread.finish(5).then(() => {
+        timedOut = true
+      })
+      await jest.advanceTimersByTimeAsync(11_000)
+      expect(hung.terminate).toHaveBeenCalledTimes(1)
+      expect(timedOut).toBe(false)
+
+      timeoutTerminate()
+      await waiting
+      expect(timedOut).toBe(true)
+    })
+
+    test("messages that arrive after the thread is gone are ignored", async () => {
+      const lines = capture()
+      const warn = jest.spyOn(
+        HireFire.configuration,
+        "_warnPlainHttpDataUrlOnce",
+      )
+      const worker = fakeWorker()
+      thread = threadOn(worker)
+      await thread.close()
+
+      worker.emit("message", {
+        type: "log",
+        level: "error",
+        message: "[HireFire] late",
+      })
+      worker.emit("message", { type: "plain_http", host: "example.com" })
+      worker.emit("message", { type: "stopped" })
+
+      expect(lines).toEqual([])
+      expect(warn).not.toHaveBeenCalled()
+    })
   })
 
   describe("falling back to the event loop", () => {
@@ -708,6 +787,74 @@ describe("Thread", () => {
         ],
       ])
     })
+
+    test("when the first tick fails at start, Session keeps the fallback sender active", async () => {
+      process.env.DYNO = "web.1"
+      const requests = await ingest()
+      const worker = fakeWorker({ refuses: () => true })
+      jest.spyOn(worker_threads, "Worker").mockImplementation(() => worker)
+
+      const dispatcher = start()
+      expect(dispatcher._session._sender).toBeInstanceOf(Sender)
+      expect(worker.terminated).toBe(1)
+
+      HireFire.configuration.buffer.sample("worker", "jqs", 88)
+      await until(() => requests.some((r) => r.body.includes("88")))
+    }, 15_000)
+
+    test.each([
+      ["error", new Error("worker crashed")],
+      ["exit", 1],
+    ])(
+      "when the worker emits %s mid-finish, finish settles once terminated and flushes via fallback",
+      async (event, detail) => {
+        process.env.DYNO = "web.1"
+        const requests = await ingest()
+        const lines = capture()
+        let resolveTerminate
+        const worker = fakeWorker()
+        worker.terminate = jest.fn(() => {
+          worker.terminated += 1
+          return new Promise((resolve) => {
+            resolveTerminate = resolve
+          })
+        })
+        jest.spyOn(worker_threads, "Worker").mockImplementation(() => worker)
+
+        const dispatcher = start()
+        const thread = dispatcher._session._sender
+        const stopPromise = dispatcher.stop({ flush: true })
+        await until(() =>
+          worker.posted.some((message) => message.type === "stop"),
+        )
+
+        HireFire.configuration.buffer.sample("worker", "jqs", 91)
+        let settled = false
+        stopPromise.then(() => {
+          settled = true
+        })
+
+        worker.emit(event, detail)
+        worker.emit("message", { type: "stopped" })
+        worker.emit("exit", 1)
+        await Promise.resolve()
+
+        expect(worker.terminated).toBe(1)
+        expect(thread._stopped).toBeNull()
+        expect(settled).toBe(false)
+
+        resolveTerminate()
+        await stopPromise
+
+        expect(settled).toBe(true)
+        expect(worker.terminated).toBe(1)
+        expect(
+          lines.some(([, msg]) => msg.includes("final flush is skipped")),
+        ).toBe(false)
+        expect(requests.some((r) => r.body.includes("91"))).toBe(true)
+      },
+      15_000,
+    )
 
     test("without a word unless verbose logging is on", () => {
       delete process.env.HIREFIRE_VERBOSE
@@ -1099,6 +1246,74 @@ describe("Thread", () => {
       expect(thread.body).toBe(loop.body)
       expect(thread.headers).toEqual(loop.headers)
     }, 15_000)
+
+    test("handles stop before any tick, duplicate stop messages, and ticks after stop", async () => {
+      const received = open()
+      const finish = jest.spyOn(Sender.prototype, "finish")
+
+      port.postMessage({ type: "stop", seconds: 1 })
+      port.postMessage({ type: "stop", seconds: 1 })
+      port.postMessage({
+        type: "tick",
+        data: { worker: { jqs: { [second()]: 1 } } },
+        state: state(),
+      })
+
+      await until(() => stopped, { timeout: 1000 })
+      await wait(50)
+      expect(received).toEqual([{ type: "stopped" }])
+      expect(finish).toHaveBeenCalledTimes(1)
+    })
+
+    test("halts the sender on stop and swallows port errors while stopping", async () => {
+      const unhandled = []
+      const onUnhandled = (error) => unhandled.push(error)
+      process.on("unhandledRejection", onUnhandled)
+      try {
+        const halt = jest.spyOn(Sender.prototype, "halt")
+        let onMessage
+        const brokenPort = {
+          on(_event, handler) {
+            onMessage = handler
+          },
+          postMessage() {
+            throw new Error("port closed")
+          },
+        }
+        serve(brokenPort)
+
+        onMessage({ type: "stop", seconds: 0.05 })
+        await wait(50)
+        expect(halt).toHaveBeenCalledTimes(1)
+        expect(unhandled).toEqual([])
+
+        let blocked
+        const stuckPort = {
+          on(_event, handler) {
+            onMessage = handler
+          },
+          postMessage() {
+            throw new Error("port closed")
+          },
+        }
+        jest.spyOn(Sender.prototype, "report").mockImplementation(
+          () =>
+            new Promise((resolve) => {
+              blocked = resolve
+            }),
+        )
+        serve(stuckPort)
+        onMessage({ type: "tick", data: {}, state: state() })
+        await wait(20)
+        onMessage({ type: "stop", seconds: 0.02 })
+        await wait(80)
+        blocked()
+        await wait(20)
+        expect(unhandled).toEqual([])
+      } finally {
+        process.off("unhandledRejection", onUnhandled)
+      }
+    })
   })
 
   describe("the stand-in configuration of the thread", () => {

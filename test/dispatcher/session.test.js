@@ -68,6 +68,7 @@ describe("Session", () => {
   test("the trace of a round goes to the sender that is current when the round ends", async () => {
     const session = new Session(config())
     let finishRound
+    session._lease._granted = true
     session._lease.sampleIfDue = (round) => round()
     session._sampler.round = () =>
       new Promise((resolve) => {
@@ -84,6 +85,58 @@ describe("Session", () => {
 
     expect(failed.trace).not.toHaveBeenCalled()
     expect(current.trace).toHaveBeenCalledWith({ entries: [] })
+  })
+
+  test("a retiring sample round does not post its trace after halt or lease loss", async () => {
+    for (const retire of [
+      (session) => session.halt(),
+      (session) => session._lease.demote(),
+    ]) {
+      const session = new Session(config())
+      let finishRound
+      session._lease._granted = true
+      session._lease.sampleIfDue = (round) => round()
+      session._sampler.round = () =>
+        new Promise((resolve) => {
+          finishRound = resolve
+        })
+      const sender = { trace: jest.fn(), halt: jest.fn() }
+      session._sender = sender
+
+      const sampling = session.sample()
+      retire(session)
+      finishRound({ wave_ms: 1, ops: [] })
+      await sampling
+
+      expect(sender.trace).not.toHaveBeenCalled()
+    }
+  })
+
+  test("abandon swallows close rejections from both thread and event-loop senders", async () => {
+    const unhandled = []
+    const onUnhandled = (error) => unhandled.push(error)
+    process.on("unhandledRejection", onUnhandled)
+    try {
+      const threadSession = new Session(config())
+      const thread = Object.create(Thread.prototype)
+      thread.close = jest.fn(() => Promise.reject(new Error("thread close")))
+      threadSession._sender = thread
+      threadSession.abandon()
+
+      const loopSession = new Session(config())
+      loopSession._sender = {
+        close: jest.fn(() => Promise.reject(new Error("sender close"))),
+      }
+      loopSession._dispatchLoop = Promise.resolve()
+      loopSession.abandon()
+
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(thread.close).toHaveBeenCalledTimes(1)
+      expect(loopSession._sender.close).toHaveBeenCalledTimes(1)
+      expect(unhandled).toEqual([])
+    } finally {
+      process.off("unhandledRejection", onUnhandled)
+    }
   })
 
   test("hold demotion logs and allows web dispatch to continue", async () => {
@@ -255,7 +308,7 @@ describe("Session", () => {
       expect(traces()).toEqual([null])
     })
 
-    test("a session halted during a round samples no further entry and traces only what ran", async () => {
+    test("a session halted during a round samples no further entry and drops its trace", async () => {
       const mailer = jest.fn(() => 2)
       const session = new Session(config())
       config().dyno("worker", () => {
@@ -270,7 +323,7 @@ describe("Session", () => {
       await session.flush()
 
       expect(mailer).not.toHaveBeenCalled()
-      expect(traces()).toEqual([1])
+      expect(traces()).toEqual([null])
       expect(bodies[0].map((entry) => entry.name)).toEqual(["web"])
     })
 

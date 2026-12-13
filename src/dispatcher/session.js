@@ -35,7 +35,7 @@ class Session {
       () => this._fallBack(),
       hold,
     )
-    this._sender = thread ?? new Sender(this._configuration, this._tracing)
+    this._sender = thread ?? this._ensureSender()
     this._dispatchLoop = Promise.resolve().then(async () => {
       if (hold > 0) await this._loop.pause(hold)
       await this._loop.cycle(async () => {
@@ -61,10 +61,10 @@ class Session {
 
   abandon() {
     if (this._sender instanceof Thread) {
-      this._sender.close()
+      this._sender.close().catch(() => {})
       return
     }
-    this._dispatchLoop?.then(() => this.close())
+    this._dispatchLoop?.then(() => this.close()).catch(() => {})
   }
 
   async finish(seconds) {
@@ -106,7 +106,7 @@ class Session {
         const trace = await this._sampler.round(this._lease.jobQueues, () =>
           this._sampling(),
         )
-        this._ensureSender().trace(trace)
+        if (this._sampling()) this._ensureSender().trace(trace)
       } finally {
         this._roundStartedAt = null
       }
