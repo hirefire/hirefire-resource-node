@@ -10,6 +10,10 @@ class HireFire {
   configure(fn) {
     const result = fn(this.configuration)
     if (result != null && typeof result.then === "function") {
+      result.then(
+        () => {},
+        () => {},
+      )
       throw new TypeError("HireFire.configure callbacks must be synchronous.")
     }
     this.configuration._stopped = false

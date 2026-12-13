@@ -39,11 +39,25 @@ describe("HireFire", () => {
     expect(received).toBe(hirefire.configuration)
   })
 
-  test("configure rejects a thenable callback", () => {
+  test("configure rejects a thenable callback without leaking rejections", async () => {
     const hirefire = createHireFire()
-    expect(() => hirefire.configure(async () => {})).toThrow(
-      "HireFire.configure callbacks must be synchronous.",
-    )
+    const unhandled = []
+    const onUnhandled = (error) => unhandled.push(error)
+    process.on("unhandledRejection", onUnhandled)
+    try {
+      expect(() => hirefire.configure(async () => {})).toThrow(
+        "HireFire.configure callbacks must be synchronous.",
+      )
+      expect(() =>
+        hirefire.configure(async () => {
+          throw new Error("async boom")
+        }),
+      ).toThrow("HireFire.configure callbacks must be synchronous.")
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(unhandled).toEqual([])
+    } finally {
+      process.off("unhandledRejection", onUnhandled)
+    }
   })
 
   test("boot is configure with empty function", () => {
