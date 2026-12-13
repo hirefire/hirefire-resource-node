@@ -6,7 +6,7 @@ const MetricsBuffer = require("./buffer")
 const Env = require("./env")
 const Dispatcher = require("./dispatcher")
 const Identity = require("./identity")
-const Once = require("./once")
+const { Once } = require("./log")
 const { MissingSamplerError, DuplicateDynoError } = require("./errors")
 
 const { MAX_NAME_BYTES } = Identity

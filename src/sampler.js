@@ -1,10 +1,9 @@
-const Once = require("./once")
 const Plan = require("./plan")
 const Entry = require("./plan/entry")
 const Probe = require("./probe")
 const sampleRound = require("./sample_round")
 const safeLog = require("./log")
-const { formatError, quote, verbose } = safeLog
+const { Once, formatError, quote, verbose } = safeLog
 const { coerceSample, formatSampleValue } = require("./sample")
 const { WRK } = require("./strategy")
 

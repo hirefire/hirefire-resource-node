@@ -1,9 +1,8 @@
 const { Client } = require("../client")
-const Once = require("../once")
 const Payload = require("./payload")
 const FailureLog = require("./failure_log")
 const safeLog = require("../log")
-const { formatError, quote, verbose } = safeLog
+const { Once, formatError, quote, verbose } = safeLog
 const { RQT } = require("../strategy")
 
 class Sender {
