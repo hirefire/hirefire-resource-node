@@ -1,5 +1,6 @@
 jest.mock("ioredis", () => jest.fn())
 
+const util = require("util")
 const IORedis = require("ioredis")
 const { withEnv } = require("../../support")
 const { sample, activity } = require("../../../src/macro/helpers/sample_redis")
@@ -290,11 +291,101 @@ describe("the Redis sample helper", () => {
     )
     expect(caught).toBeInstanceOf(Error)
     expect(caught).not.toBe(original)
+    expect(util.types.isNativeError(caught)).toBe(true)
+    if (typeof Error.isError === "function") {
+      expect(Error.isError(caught)).toBe(true)
+    }
+    expect(typeof caught.stack).toBe("string")
+    expect(caught.stack).toBe(original.stack)
     expect(caught.message).toBe(
       "Reached the max retries per request limit (self-signed certificate)",
     )
     expect(original.message).toBe("Reached the max retries per request limit")
     expect(clients[0].on).toHaveBeenCalledWith("error", expect.any(Function))
+  })
+
+  test("adding an error event keeps the native Error brand, stack, subclass, and own properties", async () => {
+    const tag = Symbol("tag")
+    const cause = new Error("root cause")
+    const custom = Object.assign(new Error("command failed", { cause }), {
+      code: "ECONNRESET",
+      [tag]: "redis",
+    })
+    Object.defineProperty(custom, "hidden", {
+      value: "secret",
+      enumerable: false,
+    })
+    Object.freeze(custom)
+
+    const incomplete = new SampleIncompleteError("walk too slow")
+    const inner = [new Error("first"), new Error("second")]
+    const aggregate = new AggregateError(inner, "all attempts failed")
+    const stackless = new Error("without stack")
+    delete stackless.stack
+
+    async function failWith(thrown, eventError = new Error("EPIPE")) {
+      IORedis.mockImplementationOnce(() => {
+        const made = client()
+        made.pipeline = () => ({
+          llen() {},
+          exec: async () => {
+            const listener = made.on.mock.calls.find(
+              ([event]) => event === "error",
+            )?.[1]
+            listener(eventError)
+            throw thrown
+          },
+        })
+        return made
+      })
+      return waiting(["default", { connection: URL }]).catch((error) => error)
+    }
+
+    const wrappedCustom = await failWith(custom)
+    expect(wrappedCustom).toBeInstanceOf(Error)
+    expect(wrappedCustom).not.toBe(custom)
+    expect(util.types.isNativeError(wrappedCustom)).toBe(true)
+    if (typeof Error.isError === "function") {
+      expect(Error.isError(wrappedCustom)).toBe(true)
+    }
+    expect(wrappedCustom.message).toBe("command failed (EPIPE)")
+    expect(typeof wrappedCustom.stack).toBe("string")
+    expect(wrappedCustom.stack).toBe(custom.stack)
+    expect(wrappedCustom.cause).toBe(cause)
+    expect(wrappedCustom.code).toBe("ECONNRESET")
+    expect(wrappedCustom[tag]).toBe("redis")
+    expect(wrappedCustom.hidden).toBe("secret")
+    expect(
+      Object.getOwnPropertyDescriptor(wrappedCustom, "hidden").enumerable,
+    ).toBe(false)
+    expect(custom.message).toBe("command failed")
+
+    const wrappedIncomplete = await failWith(incomplete)
+    expect(wrappedIncomplete).toBeInstanceOf(SampleIncompleteError)
+    expect(wrappedIncomplete).toBeInstanceOf(Error)
+    expect(util.types.isNativeError(wrappedIncomplete)).toBe(true)
+    expect(wrappedIncomplete.name).toBe("SampleIncompleteError")
+    expect(wrappedIncomplete.message).toBe("walk too slow (EPIPE)")
+    expect(typeof wrappedIncomplete.stack).toBe("string")
+    expect(wrappedIncomplete.stack).toBe(incomplete.stack)
+    expect(incomplete.message).toBe("walk too slow")
+
+    const wrappedAggregate = await failWith(aggregate)
+    expect(wrappedAggregate).toBeInstanceOf(AggregateError)
+    expect(wrappedAggregate).toBeInstanceOf(Error)
+    expect(util.types.isNativeError(wrappedAggregate)).toBe(true)
+    expect(wrappedAggregate.name).toBe("AggregateError")
+    expect(wrappedAggregate.errors).toEqual(inner)
+    expect(wrappedAggregate.message).toBe("all attempts failed (EPIPE)")
+    expect(typeof wrappedAggregate.stack).toBe("string")
+    expect(wrappedAggregate.stack).toBe(aggregate.stack)
+    expect(aggregate.message).toBe("all attempts failed")
+
+    const wrappedStackless = await failWith(stackless)
+    expect(wrappedStackless).toBeInstanceOf(Error)
+    expect(util.types.isNativeError(wrappedStackless)).toBe(true)
+    expect(wrappedStackless.message).toBe("without stack (EPIPE)")
+    expect(typeof wrappedStackless.stack).toBe("string")
   })
 
   test("a non-Error rejection is rethrown as is even when an error event fired", async () => {

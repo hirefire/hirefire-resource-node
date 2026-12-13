@@ -170,15 +170,14 @@ function withReason(error, refused) {
   const why = refused && refused !== error ? reason(refused) : ""
   if (!why || !(error instanceof Error)) return error
 
-  return Object.create(Object.getPrototypeOf(error), {
-    ...Object.getOwnPropertyDescriptors(error),
-    message: {
-      value: `${error.message} (${why})`,
-      writable: true,
-      enumerable: false,
-      configurable: true,
-    },
-  })
+  const copy = new Error(`${error.message} (${why})`)
+  Object.setPrototypeOf(copy, Object.getPrototypeOf(error))
+  const descriptors = Object.getOwnPropertyDescriptors(error)
+  delete descriptors.message
+  delete descriptors.stack
+  Object.defineProperties(copy, descriptors)
+  if (typeof error.stack === "string") copy.stack = error.stack
+  return copy
 }
 
 function reply([error, value]) {
