@@ -303,6 +303,7 @@ describe("Client", () => {
     process.env.HIREFIRE_DATA_URL = "https://metrics.example"
     await client.submitSamples(BODY)
     await client.close()
+    await client.close()
 
     expect(destroy).toHaveBeenCalledTimes(2)
   })
@@ -843,5 +844,34 @@ describe("Client (the deadline of 5 seconds)", () => {
     expect(await settled(closing)).toBe("pending")
     await jest.advanceTimersByTimeAsync(1)
     expect(await settled(closing)).toBe("resolved")
+  })
+
+  test("close clears its timeout when in-flight requests finish early", async () => {
+    let finish
+    jest.spyOn(http, "request").mockImplementation((_options, callback) => {
+      const request = new EventEmitter()
+      request.write = () => {}
+      request.end = () => {
+        finish = () => {
+          const response = new EventEmitter()
+          response.statusCode = 200
+          response.headers = {}
+          response.resume = () => {}
+          callback(response)
+          response.emit("end")
+        }
+      }
+      return request
+    })
+    const client = new Client({ token: "t" })
+    const inflight = client.submitSamples("[]")
+    await jest.advanceTimersByTimeAsync(0)
+    const closing = client.close()
+    expect(jest.getTimerCount()).toBe(2)
+
+    finish()
+    await inflight
+    await closing
+    expect(jest.getTimerCount()).toBe(0)
   })
 })

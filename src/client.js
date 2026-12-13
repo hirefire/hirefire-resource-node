@@ -80,18 +80,24 @@ class Client {
 
   async close() {
     if (this._pending.size > 0) {
-      await Promise.race([
-        Promise.allSettled(this._pending),
-        new Promise((resolve) => {
-          setTimeout(resolve, Client.TIMEOUT * 1000).unref()
-        }),
-      ])
+      let timer
+      try {
+        await Promise.race([
+          Promise.allSettled(this._pending),
+          new Promise((resolve) => {
+            timer = setTimeout(resolve, Client.TIMEOUT * 1000).unref()
+          }),
+        ])
+      } finally {
+        clearTimeout(timer)
+      }
     }
     for (const agent of this._agents.values()) {
       try {
         agent.destroy()
       } catch {}
     }
+    this._agents.clear()
   }
 
   async _execute(path, headers, body, read) {
