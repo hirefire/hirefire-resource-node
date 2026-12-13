@@ -265,7 +265,10 @@ describe("the Redis sample helper", () => {
     expect(IORedis.mock.calls[2][1]).not.toHaveProperty("tls")
   })
 
-  test("the first error event of the client is added to the error of a failed sample", async () => {
+  test("the first error event of the client is added without mutating the caught error", async () => {
+    const original = Object.freeze(
+      new Error("Reached the max retries per request limit"),
+    )
     IORedis.mockImplementation(() => {
       const made = client()
       made.pipeline = () => ({
@@ -276,16 +279,43 @@ describe("the Redis sample helper", () => {
           )?.[1]
           listener(new Error("self-signed certificate"))
           listener(new Error("second error"))
-          throw new Error("Reached the max retries per request limit")
+          throw original
         },
       })
       return made
     })
 
-    await expect(waiting(["default", { connection: URL }])).rejects.toThrow(
-      /^Reached the max retries per request limit \(self-signed certificate\)$/,
+    const caught = await waiting(["default", { connection: URL }]).catch(
+      (error) => error,
     )
+    expect(caught).toBeInstanceOf(Error)
+    expect(caught).not.toBe(original)
+    expect(caught.message).toBe(
+      "Reached the max retries per request limit (self-signed certificate)",
+    )
+    expect(original.message).toBe("Reached the max retries per request limit")
     expect(clients[0].on).toHaveBeenCalledWith("error", expect.any(Function))
+  })
+
+  test("a non-Error rejection is rethrown as is even when an error event fired", async () => {
+    IORedis.mockImplementationOnce(() => {
+      const made = client()
+      made.pipeline = () => ({
+        llen() {},
+        exec: async () => {
+          const listener = made.on.mock.calls.find(
+            ([event]) => event === "error",
+          )?.[1]
+          listener(new Error("connect ECONNREFUSED"))
+          throw "plain failure"
+        },
+      })
+      return made
+    })
+
+    await expect(waiting(["default", { connection: URL }])).rejects.toBe(
+      "plain failure",
+    )
   })
 
   test.each([
@@ -426,15 +456,25 @@ describe("the Redis sample helper", () => {
     expect(script).toContain("return {#active, running}")
   })
 
-  test("a total below zero is zero", async () => {
+  test("a queue count below zero is clamped per queue and cannot subtract from another queue", async () => {
+    const counts = [-1, 5]
     const total = await sample(
+      ["first", "second", { connection: URL }],
+      ["wait"],
+      (pipeline, key) => pipeline.llen(`${key}wait`),
+      () => counts.shift(),
+    )
+
+    expect(total).toBe(5)
+
+    const single = await sample(
       ["default", { connection: URL }],
       ["wait"],
       (pipeline, key) => pipeline.llen(`${key}wait`),
       () => -1,
     )
 
-    expect(total).toBe(0)
+    expect(single).toBe(0)
   })
 
   test("the error of one command fails the sample, and the client is closed", async () => {
@@ -673,22 +713,61 @@ describe("the Redis sample helper", () => {
       expect(clients[1].scan).toHaveBeenCalledTimes(1)
     })
 
-    test("a failed walk fails every sample of the round that needs it", async () => {
+    test("a transient failed walk is evicted so later samples in the round retry", async () => {
       IORedis.mockImplementationOnce(() => {
         const made = client()
         made.scan.mockRejectedValue(new Error("walk failed"))
         return made
       })
+      pages = [["0", ["bull:default:wait"]]]
+      replies = [[null, 3]]
 
       await round(async () => {
         await expect(waiting([{ connection: URL }])).rejects.toThrow(
           "walk failed",
         )
-        await expect(waiting([{ connection: URL }])).rejects.toThrow(
-          "walk failed",
-        )
-        await expect(waiting(["default", { connection: URL }])).resolves.toBe(0)
+        await expect(waiting([{ connection: URL }])).resolves.toBe(3)
+        await expect(waiting(["default", { connection: URL }])).resolves.toBe(3)
       })
+      expect(clients[0].scan).toHaveBeenCalledTimes(1)
+      expect(clients[1].scan).toHaveBeenCalledTimes(1)
+    })
+
+    test("an incomplete walk stays cached for the round without double-appending connection errors", async () => {
+      const incomplete = new SampleIncompleteError("walk too slow")
+      IORedis.mockImplementationOnce(() => {
+        const made = client()
+        made.scan.mockImplementation(async () => {
+          const listener = made.on.mock.calls.find(
+            ([event]) => event === "error",
+          )?.[1]
+          listener(new Error("ECONNRESET"))
+          throw incomplete
+        })
+        return made
+      })
+      IORedis.mockImplementationOnce(() => {
+        const made = client()
+        made.on.mockImplementation((event, handler) => {
+          if (event === "error") handler(new Error("EPIPE"))
+        })
+        return made
+      })
+
+      await round(async () => {
+        const first = await waiting([{ connection: URL }]).catch(
+          (error) => error,
+        )
+        const second = await waiting([{ connection: URL }]).catch(
+          (error) => error,
+        )
+        expect(first).toBeInstanceOf(SampleIncompleteError)
+        expect(second).toBeInstanceOf(SampleIncompleteError)
+        expect(first.message).toBe("walk too slow (ECONNRESET)")
+        expect(second.message).toBe("walk too slow (EPIPE)")
+        expect(incomplete.message).toBe("walk too slow")
+      })
+      expect(clients[0].scan).toHaveBeenCalledTimes(1)
       expect(clients[1].scan).not.toHaveBeenCalled()
     })
 

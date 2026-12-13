@@ -57,14 +57,12 @@ async function sample(args, states, commands, count, { absent } = {}) {
     queues.forEach((_queue, index) => {
       const own = replies.slice(index * width, (index + 1) * width)
       if (checkAbsent) found = Number(own.shift()) > 0 || found
-      total += count(own)
+      total += Math.max(0, count(own))
     })
     if (!found) throw absent(named)
-    return Math.max(0, total)
+    return total
   } catch (error) {
-    const why = refused && refused !== error ? reason(refused) : ""
-    if (why) error.message = `${error.message} (${why})`
-    throw error
+    throw withReason(error, refused)
   } finally {
     try {
       await redis.quit()
@@ -126,7 +124,13 @@ function discover(redis, states) {
 
   const { host, port, path, db } = redis.options
   const key = JSON.stringify([states, host, port, path, db])
-  if (!round.has(key)) round.set(key, walk(redis, states))
+  if (!round.has(key)) {
+    const pending = walk(redis, states).catch((error) => {
+      if (!(error instanceof SampleIncompleteError)) round.delete(key)
+      throw error
+    })
+    round.set(key, pending)
+  }
   return round.get(key)
 }
 
@@ -160,6 +164,21 @@ async function walk(redis, states) {
   } while (cursor !== "0")
 
   return Array.from(names)
+}
+
+function withReason(error, refused) {
+  const why = refused && refused !== error ? reason(refused) : ""
+  if (!why || !(error instanceof Error)) return error
+
+  return Object.create(Object.getPrototypeOf(error), {
+    ...Object.getOwnPropertyDescriptors(error),
+    message: {
+      value: `${error.message} (${why})`,
+      writable: true,
+      enumerable: false,
+      configurable: true,
+    },
+  })
 }
 
 function reply([error, value]) {
