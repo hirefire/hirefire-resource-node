@@ -280,6 +280,23 @@ describe("Configuration", () => {
     expect(second.name).toBe("other")
   })
 
+  test("http and cpu sources rebuild when identity casing changes", () => {
+    process.env.HIREFIRE_SERVICE_NAME = "web"
+    const firstHttp = config.httpSource
+    const [firstCpu] = config.activeCpuSources()
+    expect(config.httpSource).toBe(firstHttp)
+    expect(config.activeCpuSources()[0]).toBe(firstCpu)
+
+    process.env.HIREFIRE_SERVICE_NAME = "Web"
+    const secondHttp = config.httpSource
+    const [secondCpu] = config.activeCpuSources()
+
+    expect(secondHttp).not.toBe(firstHttp)
+    expect(secondHttp.name).toBe("Web")
+    expect(secondCpu).not.toBe(firstCpu)
+    expect(secondCpu.name).toBe("Web")
+  })
+
   test("soft identity over max bytes disables http and cpu and warns once", () => {
     const lines = capture(config)
     process.env.HIREFIRE_SERVICE_NAME = "x".repeat(129)

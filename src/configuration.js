@@ -122,10 +122,7 @@ class Configuration {
       return null
     }
 
-    if (
-      !this._alwaysOnHttp ||
-      this._alwaysOnHttp.name.toLowerCase() !== name.toLowerCase()
-    ) {
+    if (!this._alwaysOnHttp || this._alwaysOnHttp.name !== name) {
       this._alwaysOnHttp = new HTTP(name, this.buffer)
     }
     return this._alwaysOnHttp
@@ -162,10 +159,7 @@ class Configuration {
       return []
     }
 
-    if (
-      !this._alwaysOnCpu ||
-      this._alwaysOnCpu.name.toLowerCase() !== identity.toLowerCase()
-    ) {
+    if (!this._alwaysOnCpu || this._alwaysOnCpu.name !== identity) {
       this._alwaysOnCpu = new CPU(identity, this.buffer)
     }
     return [this._alwaysOnCpu]
