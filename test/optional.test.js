@@ -6,6 +6,37 @@ const { load, installed } = require("../src/optional")
 
 const root = path.resolve(__dirname, "..")
 
+function loadBundled(filename) {
+  const source = fs.readFileSync(path.join(root, "src", "optional.js"), "utf8")
+  const mod = { exports: {} }
+  const run = new Function(
+    "exports",
+    "require",
+    "module",
+    "__filename",
+    "__dirname",
+    source,
+  )
+  run(mod.exports, require, mod, filename, path.dirname(filename))
+  return mod.exports
+}
+
+function loadWithReplacedFilename(filename) {
+  const realFile = path.join(root, "src", "optional.js")
+  const actual = jest.requireActual("module")
+  let optional
+  jest.isolateModules(() => {
+    jest.doMock("module", () => ({
+      ...actual,
+      createRequire: (file) =>
+        actual.createRequire(file === realFile ? filename : file),
+    }))
+    optional = require("../src/optional")
+  })
+  jest.dontMock("module")
+  return optional
+}
+
 describe("optional packages", () => {
   test("a package that the client can resolve is installed and loads", () => {
     expect(installed("nock")).toBe(true)
@@ -25,6 +56,42 @@ describe("optional packages", () => {
     })
     expect(installed("nock")).toBe(true)
     expect(installed("hirefire-no-such-package")).toBe(false)
+  })
+
+  test.each([
+    "src/optional.js",
+    "[project]/node_modules/hirefire-resource/src/optional.js",
+  ])(
+    "a non-absolute bundler filename %j falls back to the working directory and throws MODULE_NOT_FOUND when missing",
+    (filename) => {
+      for (const optional of [
+        loadBundled(filename),
+        loadWithReplacedFilename(filename),
+      ]) {
+        expect(optional.installed("nock")).toBe(true)
+        expect(optional.load("nock")).toBe(require("nock"))
+        expect(optional.installed("hirefire-no-such-package")).toBe(false)
+        expect(() => optional.load("hirefire-no-such-package")).toThrow(
+          expect.objectContaining({ code: "MODULE_NOT_FOUND" }),
+        )
+      }
+    },
+  )
+
+  test("a non-absolute bundler filename with a missing working directory reports packages absent and throws MODULE_NOT_FOUND", () => {
+    jest.spyOn(process, "cwd").mockImplementation(() => {
+      throw Object.assign(new Error("ENOENT: uv_cwd"), { code: "ENOENT" })
+    })
+    for (const optional of [
+      loadBundled("src/optional.js"),
+      loadWithReplacedFilename("src/optional.js"),
+    ]) {
+      expect(optional.installed("nock")).toBe(false)
+      expect(optional.installed("hirefire-no-such-package")).toBe(false)
+      expect(() => optional.load("hirefire-no-such-package")).toThrow(
+        expect.objectContaining({ code: "MODULE_NOT_FOUND" }),
+      )
+    }
   })
 
   describe("in an install that keeps each package to its declared dependencies", () => {

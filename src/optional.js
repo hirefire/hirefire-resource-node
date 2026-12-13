@@ -2,7 +2,13 @@ const { createRequire } = require("module")
 const path = require("path")
 
 function load(name) {
-  return (origin(name) ?? createRequire(__filename))(name)
+  const from =
+    origin(name) ?? requireFrom(__filename) ?? requireFrom(appIndex())
+  if (from) return from(name)
+
+  throw Object.assign(new Error(`Cannot find module '${name}'`), {
+    code: "MODULE_NOT_FOUND",
+  })
 }
 
 function installed(name) {
@@ -11,14 +17,23 @@ function installed(name) {
 
 function origin(name) {
   for (const file of [__filename, appIndex()]) {
-    if (file === null) continue
-    const from = createRequire(file)
+    const from = requireFrom(file)
+    if (!from) continue
     try {
       from.resolve(name)
       return from
     } catch {}
   }
   return null
+}
+
+function requireFrom(file) {
+  if (!file) return null
+  try {
+    return createRequire(file)
+  } catch {
+    return null
+  }
 }
 
 function appIndex() {
