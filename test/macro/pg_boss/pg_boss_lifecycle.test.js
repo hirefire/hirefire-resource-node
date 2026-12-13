@@ -157,11 +157,34 @@ describe("pg-boss connection lifecycle", () => {
     )
   })
 
-  test("rejects non-queryable object connection", async () => {
+  test.each([[{ host: "localhost" }], [123], [true]])(
+    "rejects non-queryable non-string connection %p with TypeError",
+    async (connection) => {
+      await expect(jobQueueSize({ connection })).rejects.toThrow(TypeError)
+      await expect(jobQueueSize({ connection })).rejects.toThrow(
+        /URL string or a client\/Pool with \.query/,
+      )
+      expect(poolSpy).not.toHaveBeenCalled()
+    },
+  )
+
+  test.each([[{ host: "localhost" }], ["postgres://localhost/jobs"], [123]])(
+    "rejects non-nullish non-queryable options.pool %p with TypeError",
+    async (pool) => {
+      await expect(jobQueueSize({ pool })).rejects.toThrow(TypeError)
+      await expect(jobQueueSize({ pool })).rejects.toThrow(
+        /pg-boss pool must be a client\/Pool with \.query/,
+      )
+      expect(poolSpy).not.toHaveBeenCalled()
+    },
+  )
+
+  test("nullish options.pool falls through to the connection option or env ladder", async () => {
+    mockEmptySize()
     await expect(
-      jobQueueSize({ connection: { host: "localhost" } }),
-    ).rejects.toThrow(/URL string or a client\/Pool with \.query/)
-    expect(poolSpy).not.toHaveBeenCalled()
+      jobQueueSize({ connection: "postgres://localhost/jobs", pool: null }),
+    ).resolves.toBe(0)
+    expect(poolSpy).toHaveBeenCalledTimes(1)
   })
 
   test("does not end a borrowed pool", async () => {
@@ -356,6 +379,12 @@ describe("pg-boss connection lifecycle", () => {
       expect(whereClause(query.mock.calls[1][0])).toBe(
         `(${waiting}) OR (state = 'active' AND (${dead}))`,
       )
+    })
+
+    test("clamps negative orphaned latency to zero", async () => {
+      query.mockResolvedValueOnce({ rows: [{ latency: -12.5 }] })
+
+      await expect(jobQueueLatency(options)).resolves.toBe(0)
     })
   })
 

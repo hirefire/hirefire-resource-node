@@ -43,7 +43,7 @@ async function jobQueueLatency(...args) {
     `
     const values = queues.length ? [queues] : []
     const { rows } = await client.query(sql, values)
-    return Number(rows[0]?.latency ?? 0)
+    return Math.max(0, Number(rows[0]?.latency ?? 0))
   })
 }
 
@@ -78,6 +78,10 @@ async function withConnection(args, fn) {
     throw new Error(`Invalid pg-boss schema name: ${schema}`)
   }
 
+  if (options.pool != null && !isQueryable(options.pool)) {
+    throw new TypeError("pg-boss pool must be a client/Pool with .query")
+  }
+
   const borrowed = [options.connection, options.pool].find(isQueryable)
   if (borrowed) {
     const columns = await jobColumns(
@@ -89,7 +93,7 @@ async function withConnection(args, fn) {
   }
 
   const connection = resolveConnection(options)
-  if (typeof connection === "object") {
+  if (typeof connection !== "string") {
     throw new TypeError(
       "pg-boss connection must be a URL string or a client/Pool with .query",
     )
@@ -97,7 +101,7 @@ async function withConnection(args, fn) {
 
   const { Pool } = load("pg")
   const userOpts = options.connectionOptions || {}
-  const connectionString = String(connection)
+  const connectionString = connection
   const pool = new Pool({
     ...SAMPLE_POOL_OPTIONS,
     ...herokuSslDefault(connectionString),
