@@ -88,9 +88,11 @@ function wait(ms) {
 }
 
 async function until(condition, { timeout = 5000, interval = 10 } = {}) {
-  const deadline = Date.now() + timeout
+  const deadline = performance.now() + timeout
   while (!(await condition())) {
-    if (Date.now() > deadline) throw new Error("condition not met in time")
+    if (performance.now() > deadline) {
+      throw new Error("condition not met in time")
+    }
     await wait(interval)
   }
 }

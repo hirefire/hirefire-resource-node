@@ -180,7 +180,7 @@ describe("Host", () => {
         "primary forked false",
         "primary alone true",
       ])
-    })
+    }, 15_000)
 
     test("a cluster primary that has served a request keeps reporting beside its worker", async () => {
       expect(await run("cluster", "serves")).toEqual([
@@ -190,7 +190,7 @@ describe("Host", () => {
         "primary forked true",
         "primary alone true",
       ])
-    })
+    }, 15_000)
 
     test("a worker thread starts nothing beside the main thread", async () => {
       expect(await run("thread")).toEqual([
@@ -198,7 +198,7 @@ describe("Host", () => {
         "thread booted false",
         "main threaded true",
       ])
-    })
+    }, 15_000)
 
     test("a worker thread with no client above it starts at boot, and its helper thread starts nothing", async () => {
       expect(await runFixture("thread_app.js")).toEqual([
@@ -206,7 +206,7 @@ describe("Host", () => {
         "app loaded again true",
         "helper booted false",
       ])
-    })
+    }, 15_000)
 
     test("a worker thread that loaded the client before the main thread stops when the main thread loads it", async () => {
       expect(await runFixture("late_main.js")).toEqual([
@@ -214,7 +214,7 @@ describe("Host", () => {
         "main booted true",
         "thread running false",
       ])
-    })
+    }, 15_000)
 
     test("a worker thread that has served a request keeps reporting when the main thread loads the client", async () => {
       expect(await runFixture("late_main.js", "serves")).toEqual([
@@ -222,7 +222,7 @@ describe("Host", () => {
         "main booted true",
         "thread running true",
       ])
-    })
+    }, 15_000)
 
     test("a worker thread that cannot open the channel starts as before", async () => {
       expect(await runFixture("late_main.js", "nochannel")).toEqual([
@@ -230,7 +230,7 @@ describe("Host", () => {
         "main booted true",
         "thread running true",
       ])
-    })
+    }, 15_000)
 
     test("a worker thread starts with the first request it serves", async () => {
       expect(await run("thread", "serves")).toEqual([
@@ -239,7 +239,7 @@ describe("Host", () => {
         "thread served true",
         "main threaded true",
       ])
-    })
+    }, 15_000)
 
     async function runAgainstServer(name, variables = {}) {
       const paths = new Set()

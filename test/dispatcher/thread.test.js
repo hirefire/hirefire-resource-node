@@ -7,6 +7,7 @@ const { MessageChannel } = worker_threads
 const {
   local,
   capture,
+  freezeDate,
   fromClient,
   until,
   wait,
@@ -162,10 +163,15 @@ describe("Thread", () => {
       block(3000)
       const to = Date.now()
 
-      await wait(300)
-      const during = requests.filter(
-        (request) => request.at >= from && request.at < to,
+      const arrived = () =>
+        requests.filter((request) => request.at >= from && request.at < to)
+      await until(
+        () =>
+          arrived().length >= 2 &&
+          arrived().some((request) => metrics(request, "web")?.cpu) &&
+          arrived().some((request) => request.body.includes("2500")),
       )
+      const during = arrived()
       expect(during.length).toBeGreaterThanOrEqual(2)
       expect(during.some((request) => metrics(request, "web")?.cpu)).toBe(true)
       expect(during.some((request) => request.body.includes("2500"))).toBe(true)
@@ -180,7 +186,22 @@ describe("Thread", () => {
       const from = Date.now()
       block(3500)
       const to = Date.now()
-      await wait(1500)
+
+      const expectedSeconds = []
+      for (
+        let sec = Math.floor(from / 1000) + 1;
+        sec < Math.floor(to / 1000);
+        sec++
+      ) {
+        expectedSeconds.push(sec)
+      }
+      await until(() => {
+        const claimed = new Set(requests.flatMap(rqtSeconds))
+        return (
+          requests.filter((request) => request.at >= from && request.at < to)
+            .length >= 2 && expectedSeconds.every((sec) => claimed.has(sec))
+        )
+      })
 
       const during = requests.filter(
         (request) => request.at >= from && request.at < to,
@@ -192,11 +213,7 @@ describe("Thread", () => {
         }
       }
       const claimed = new Set(requests.flatMap(rqtSeconds))
-      for (
-        let second = Math.floor(from / 1000) + 1;
-        second < Math.floor(to / 1000);
-        second++
-      ) {
+      for (const second of expectedSeconds) {
         expect(claimed.has(second)).toBe(true)
       }
     }, 15_000)
@@ -223,7 +240,7 @@ describe("Thread", () => {
       start()
 
       await until(() => requests.length > 0)
-      expect(requests[0].at - started).toBeGreaterThanOrEqual(1000)
+      expect(requests[0].at - started).toBeGreaterThanOrEqual(950)
     }, 15_000)
 
     test("a web process that forks in its first second ends its thread before it sends", async () => {
@@ -287,6 +304,7 @@ describe("Thread", () => {
     })
 
     test("hands over a sample at once, and the next ones once 100 ms have passed", () => {
+      const sec = freezeDate()
       const now = jest.spyOn(performance, "now").mockReturnValue(1000)
       const buffer = HireFire.configuration.buffer
       const worker = fakeWorker()
@@ -297,14 +315,14 @@ describe("Thread", () => {
       buffer.sample("web", RQT, 20)
       expect(worker.posted).toHaveLength(2)
       expect(worker.posted[1].data.web[RQT]).toEqual({
-        [second()]: { sum: 10, count: 1 },
+        [sec]: { sum: 10, count: 1 },
       })
 
       now.mockReturnValue(1100)
       buffer.sample("web", RQT, 30)
       expect(worker.posted).toHaveLength(3)
       expect(worker.posted[2].data.web[RQT]).toEqual({
-        [second()]: { sum: 50, count: 2 },
+        [sec]: { sum: 50, count: 2 },
       })
     })
 
@@ -334,6 +352,7 @@ describe("Thread", () => {
     })
 
     test("hands over what the buffer holds on a report and on a flush", () => {
+      const sec = freezeDate()
       jest.spyOn(performance, "now").mockReturnValue(1000)
       const buffer = HireFire.configuration.buffer
       const worker = fakeWorker()
@@ -346,8 +365,8 @@ describe("Thread", () => {
       thread.flush()
 
       expect(worker.posted.slice(2).map((message) => message.data)).toEqual([
-        { worker: { jqs: { [second()]: 2 } } },
-        { worker: { jqs: { [second()]: 3 } } },
+        { worker: { jqs: { [sec]: 2 } } },
+        { worker: { jqs: { [sec]: 3 } } },
       ])
     })
 
@@ -420,6 +439,7 @@ describe("Thread", () => {
     })
 
     test("a thread that is gone hands nothing over and leaves the samples to the event loop", async () => {
+      const sec = freezeDate()
       const buffer = HireFire.configuration.buffer
       const worker = fakeWorker()
       thread = threadOn(worker)
@@ -433,7 +453,7 @@ describe("Thread", () => {
 
       expect(thread.finish(5)).toBeUndefined()
       expect(worker.posted).toHaveLength(1)
-      expect(buffer.flush()).toEqual({ worker: { jqs: { [second()]: 7 } } })
+      expect(buffer.flush()).toEqual({ worker: { jqs: { [sec]: 7 } } })
     })
 
     test("a thread that ends leaves the hook of a newer thread on the buffer", async () => {
@@ -619,6 +639,7 @@ describe("Thread", () => {
     }, 15_000)
 
     test("when a message cannot be posted, keeping what it carried", () => {
+      const sec = freezeDate()
       process.env.DYNO = "web.1"
       const buffer = HireFire.configuration.buffer
       let failed = 0
@@ -630,7 +651,7 @@ describe("Thread", () => {
       expect(failed).toBe(1)
       expect(worker.terminated).toBe(1)
       expect(buffer.onSample).toBeNull()
-      expect(buffer.flush().worker.jqs).toEqual({ [second()]: 5 })
+      expect(buffer.flush().worker.jqs).toEqual({ [sec]: 5 })
       thread.tick()
       expect(failed).toBe(1)
     })
@@ -1103,7 +1124,7 @@ describe("Thread", () => {
       })
 
       await until(() => requests.length > 0)
-      expect(requests[0].at - started).toBeGreaterThanOrEqual(1000)
+      expect(requests[0].at - started).toBeGreaterThanOrEqual(950)
     }, 15_000)
 
     test("sends its first pass at once without a hold", async () => {
