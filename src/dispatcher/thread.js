@@ -142,12 +142,12 @@ class Thread {
   }
 
   finish(seconds) {
-    if (this._gone) return
+    if (this._gone) return this._closed
     this.tick()
-    if (this._gone) return
+    if (this._gone) return this._closed
     this._worker.ref()
     this._post({ type: "stop", seconds })
-    if (this._gone) return
+    if (this._gone) return this._closed
     return new Promise((resolve) => {
       const timer = setTimeout(
         () => {

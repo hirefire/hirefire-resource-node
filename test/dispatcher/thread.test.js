@@ -443,7 +443,8 @@ describe("Thread", () => {
       const buffer = HireFire.configuration.buffer
       const worker = fakeWorker()
       thread = threadOn(worker)
-      await thread.close()
+      const closed = thread.close()
+      await closed
 
       buffer.sample("worker", "jqs", 7)
       thread.tick()
@@ -451,7 +452,7 @@ describe("Thread", () => {
       thread.report()
       thread.flush()
 
-      expect(thread.finish(5)).toBeUndefined()
+      expect(thread.finish(5)).toBe(closed)
       expect(worker.posted).toHaveLength(1)
       expect(buffer.flush()).toEqual({ worker: { jqs: { [sec]: 7 } } })
     })
@@ -524,6 +525,57 @@ describe("Thread", () => {
       timeoutTerminate()
       await waiting
       expect(timedOut).toBe(true)
+    })
+
+    test("finish waits for worker termination when already gone or failing during final tick or stop", async () => {
+      async function assertWaitsForTermination(prepare) {
+        let resolveTerminate
+        const worker = fakeWorker()
+        worker.terminate = jest.fn(() => {
+          worker.terminated += 1
+          return new Promise((resolve) => {
+            resolveTerminate = resolve
+          })
+        })
+        thread = threadOn(worker)
+        prepare(worker)
+
+        let settled = false
+        try {
+          const finishing = Promise.resolve(thread.finish(5)).then(() => {
+            settled = true
+          })
+          await Promise.resolve()
+          await Promise.resolve()
+
+          expect(worker.terminated).toBe(1)
+          expect(settled).toBe(false)
+
+          resolveTerminate()
+          await finishing
+          expect(settled).toBe(true)
+        } finally {
+          resolveTerminate?.()
+        }
+      }
+
+      await assertWaitsForTermination((worker) => {
+        worker.emit("exit", 1)
+      })
+
+      await assertWaitsForTermination((worker) => {
+        worker.postMessage = (message) => {
+          if (message.type === "tick") throw new Error("tick refused")
+        }
+      })
+
+      await assertWaitsForTermination((worker) => {
+        const post = worker.postMessage
+        worker.postMessage = (message) => {
+          if (message.type === "stop") throw new Error("stop refused")
+          return post(message)
+        }
+      })
     })
 
     test("messages that arrive after the thread is gone are ignored", async () => {
