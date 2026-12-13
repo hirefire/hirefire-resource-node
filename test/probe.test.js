@@ -57,6 +57,21 @@ describe("Probe", () => {
     expect(op.ms).toBe(1)
   })
 
+  test("record normalizes blank adapter to null in trace and log", () => {
+    const lines = []
+    const now = jest.spyOn(performance, "now").mockReturnValue(1000)
+    const probe = Probe.start()
+    probe.record({ adapter: "", strategy: "jql", queues: ["default"] }, 2.5)
+    now.mockReturnValue(1002.5)
+
+    expect(probe.finish().ops[0].adapter).toBeNull()
+
+    probe.logTo({ info: (line) => lines.push(line) })
+    expect(lines[1]).toBe(
+      "[HireFire] sample adapter=null strategy=jql queues=default ms=2.5",
+    )
+  })
+
   test("record null strategy is empty string", () => {
     const probe = Probe.start()
     probe.record({ adapter: "a", strategy: null }, 0.5)

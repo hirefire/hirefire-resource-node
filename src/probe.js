@@ -24,10 +24,11 @@ class Probe {
 
   record(entry, ms) {
     this._payload = null
+    const adapter = entry?.adapter
     const queues = entry?.queues
     const options = entry?.options
     this._ops.push({
-      adapter: entry?.adapter ?? null,
+      adapter: adapter === "" || adapter == null ? null : adapter,
       strategy: String(entry?.strategy ?? ""),
       queues: Array.isArray(queues) ? queues : [],
       options:
