@@ -219,14 +219,21 @@ describe("Probe", () => {
     ])
   })
 
-  test("log writes an adapter name that would break the line as an escape", () => {
+  test("log writes an adapter, strategy, or queue name that would break the line as an escape", () => {
     const lines = []
     const probe = Probe.start()
-    probe.record({ adapter: "bull\x85mq", strategy: "jqs", queues: [] }, 1)
+    probe.record(
+      {
+        adapter: "bull\x85mq",
+        strategy: "jq\ns\u{2028}",
+        queues: ["default\r\ninjected", "mail\x85er"],
+      },
+      1,
+    )
     probe.logTo({ info: (line) => lines.push(line) })
 
     expect(lines[1]).toBe(
-      '[HireFire] sample adapter="bull\\x85mq" strategy=jqs queues= ms=1',
+      '[HireFire] sample adapter="bull\\x85mq" strategy=jq\\ns\\u2028 queues=default\\r\\ninjected,mail\\x85er ms=1',
     )
   })
 })

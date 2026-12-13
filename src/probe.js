@@ -56,13 +56,15 @@ class Probe {
       `[HireFire] sample_job_queues wave_ms=${payload.wave_ms} ops=${payload.ops.length}`,
     )
     for (const op of payload.ops) {
-      const queues = op.queues.join(",")
+      const queues = safeLog.oneLine(op.queues.join(","))
       safeLog(
         logger,
         "info",
-        `[HireFire] sample adapter=${safeLog.quote(op.adapter)} strategy=${
-          op.strategy
-        } queues=${queues} ms=${op.ms}`,
+        `[HireFire] sample adapter=${safeLog.quote(
+          op.adapter,
+        )} strategy=${safeLog.oneLine(op.strategy)} queues=${queues} ms=${
+          op.ms
+        }`,
       )
     }
   }
