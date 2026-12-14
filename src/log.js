@@ -48,15 +48,13 @@ function reason(error) {
   return error.message || error.errors?.[0]?.message || ""
 }
 
+const ADDRESS_PREFIX = /^(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/|\/\/)/
+
 function oneLine(text) {
   return text.replace(/(?! )[\p{C}\p{Z}]/gu, escape)
 }
 
-function hideRun(run) {
-  const start = run.indexOf("://")
-  if (start < 0) return run
-
-  const rest = start + 3
+function hideFrom(run, rest) {
   const found = run.slice(rest).search(/[?#]/)
   const query = found < 0 ? run.length : rest + found
   if (run.includes("@", query)) return `${run.slice(0, rest)}***`
@@ -69,12 +67,20 @@ function hideRun(run) {
   return found < 0 ? head : `${head}${run[query]}***`
 }
 
+function hideRun(run) {
+  const start = run.indexOf("://")
+  return start < 0 ? run : hideFrom(run, start + 3)
+}
+
 function hideCredentials(text) {
   return text.replace(/[^ \t\n\v\f\r]+/g, hideRun)
 }
 
 function address(url) {
-  return oneLine(hideRun(String(url))).replace(/[?#].*$/, "")
+  const text = String(url)
+  const match = ADDRESS_PREFIX.exec(text)
+  const rest = match ? match[0].length : 0
+  return oneLine(hideFrom(text, rest).replace(/[?#].*$/, ""))
 }
 
 function formatError(error) {

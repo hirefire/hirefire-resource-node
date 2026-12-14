@@ -43,6 +43,17 @@ describe("safeLog", () => {
     ["redis://:pa?my secret@host/0", "redis://***"],
     ["postgres://db.example/app?password=secret", "postgres://db.example/app"],
     ["redis://host\n:6379", "redis://host\\n:6379"],
+    ["redis://user:pass@host:6379/0", "redis://***@host:6379/0"],
+    ["default:s3cret@redis.example:6379", "***@redis.example:6379"],
+    ["//user:pass@redis.example:6379/0", "//***@redis.example:6379/0"],
+    ["//user:pass@host/0?secret=1", "//***@host/0"],
+    ["user:p@ss@host:6379?password=1", "***@host:6379"],
+    ["default:pa?ss@redis.example:6379", "***"],
+    ["//default:pa?ss@redis.example:6379", "//***"],
+    ["default:s3cret@host:6379?next=https://other", "***@host:6379"],
+    ["//user:pass@host:6379/0?next=http://other", "//***@host:6379/0"],
+    ["host:6379", "host:6379"],
+    ["//host:6379/0", "//host:6379/0"],
   ])("address names %j as %j", (url, expected) => {
     expect(safeLog.address(url)).toBe(expected)
   })
@@ -73,6 +84,7 @@ describe("safeLog", () => {
       "Error: no credentials in redis://host:6379/0 here",
     ],
     ["mail user@example.com", "Error: mail user@example.com"],
+    ["contact support@example.com", "Error: contact support@example.com"],
     ["redis://host:6379/0?password=secret", "Error: redis://host:6379/0?***"],
     ["redis://host:6379/0#secret", "Error: redis://host:6379/0#***"],
     [
