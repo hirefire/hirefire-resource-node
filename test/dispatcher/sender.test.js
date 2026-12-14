@@ -468,4 +468,22 @@ describe("Sender", () => {
       '[HireFire] Omitting jqs seconds of "bad\\nname": a value is out of range.',
     ])
   })
+
+  test("escapes line-breaking characters in verbose Dispatching metrics log lines without altering the body", async () => {
+    process.env.HIREFIRE_VERBOSE = "1"
+    const bodies = captureIngest()
+    const sender = makeSender()
+
+    freezeTime(1000)
+    config().buffer.sample("worker\u2028a\u2029b\x85c", "jqs", 4)
+    await sender.flush()
+
+    expect(bodies).toEqual([
+      [{ name: "worker\u2028a\u2029b\x85c", metrics: { jqs: { 1000: 4 } } }],
+    ])
+    expect(lines).toContainEqual([
+      "info",
+      '[HireFire] Dispatching metrics: [{"name":"worker\\u2028a\\u2029b\\x85c","metrics":{"jqs":{"1000":4}}}]',
+    ])
+  })
 })

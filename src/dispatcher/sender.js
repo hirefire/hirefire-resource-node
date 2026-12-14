@@ -2,7 +2,7 @@ const { Client } = require("../client")
 const Payload = require("./payload")
 const FailureLog = require("./failure_log")
 const safeLog = require("../log")
-const { Once, formatError, quote, verbose } = safeLog
+const { Once, formatError, oneLine, quote, verbose } = safeLog
 const { RQT } = require("../strategy")
 
 class Sender {
@@ -140,7 +140,7 @@ class Sender {
   }
 
   async _submit(body, watermark, trace) {
-    if (verbose()) this._log("info", `Dispatching metrics: ${body}`)
+    if (verbose()) this._log("info", `Dispatching metrics: ${oneLine(body)}`)
     const response = await this._client.submitSamples(body)
     this._applyDispatchFrequency(response)
 
