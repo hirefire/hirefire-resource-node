@@ -91,9 +91,9 @@ class Session {
 
     try {
       const hold = (plan) => this._sampler.canSample(plan)
-      if (await this._lease.requestIfDue({ hold })) {
-        this._leaseFailures.recovered()
-      }
+      const status = await this._lease.requestIfDue({ hold })
+      if (status === "ok") this._leaseFailures.recovered()
+      else if (status === "unauthorized") this._leaseFailures.reset()
     } catch (error) {
       this._leaseFailures.failed(error)
     }

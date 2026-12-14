@@ -184,6 +184,57 @@ describe("Session", () => {
     ).toHaveLength(1)
   })
 
+  test("lease unauthorized resets lease failures silently", async () => {
+    config().dyno("worker", () => 1)
+    nock(BASE)
+      .post("/metrics/lease")
+      .reply(500)
+      .post("/metrics/lease")
+      .reply(500)
+      .post("/metrics/lease")
+      .reply(401)
+      .post("/metrics/lease")
+      .reply(200, "", { "HireFire-Lease-Granted": "false" })
+      .post("/metrics/lease")
+      .reply(500)
+      .post("/metrics/lease")
+      .reply(401)
+      .post("/metrics/lease")
+      .reply(500)
+    const session = new Session(config())
+
+    freezeTime(1000)
+    await session.renew()
+    freezeTime(1005)
+    await session.renew()
+    freezeTime(1015)
+    await session.renew()
+    freezeTime(1030)
+    await session.renew()
+    freezeTime(1045)
+    await session.renew()
+
+    expect(lines.filter(([, msg]) => msg.includes("recovered"))).toEqual([])
+    expect(lines.filter(([level]) => level === "error")).toHaveLength(1)
+
+    freezeTime(1060)
+    await session.renew()
+    freezeTime(1075)
+    await session.renew()
+    freezeTime(1090)
+    await session.renew()
+
+    const errorLine = [
+      "error",
+      "[HireFire] Lease request error: RequestError: Lease request failed with 500 status.",
+    ]
+    expect(lines.filter(([level]) => level === "error")).toEqual([
+      errorLine,
+      errorLine,
+      errorLine,
+    ])
+  })
+
   test("dispatch tick does not run job queue sampling and sample round dispatches on next flush", async () => {
     process.env.DYNO = "web.1"
     config().dyno("worker", () => 42)

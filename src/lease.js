@@ -58,18 +58,18 @@ class Lease {
   }
 
   async requestIfDue({ hold }) {
-    if (performance.now() < this._expiresAt) return false
+    if (performance.now() < this._expiresAt) return null
 
     this._expiresAt = performance.now() + this._ttl * 1000
     const response = await this._fetch()
-    if (response.unauthorized) return false
+    if (response.unauthorized) return "unauthorized"
 
     const granted = response.headers["hirefire-lease-granted"] === "true"
     const grant = granted ? this._parseGrantBody(response.body) : emptyGrant()
     this._applyCadence(response)
     if (!granted || hold(grant.jobQueues)) this._applyGrant(granted, grant)
     else this._dropGrant()
-    return true
+    return "ok"
   }
 
   close() {

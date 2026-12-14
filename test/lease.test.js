@@ -79,7 +79,7 @@ describe("Lease", () => {
       "HireFire-Lease-Granted": "false",
       "HireFire-Sample-Frequency": "15",
     })
-    expect(await lease.requestIfDue({ hold: holdTrue })).toBe(true)
+    expect(await lease.requestIfDue({ hold: holdTrue })).toBe("ok")
     expect(scope.isDone()).toBe(true)
     expect(lease.granted()).toBe(false)
   })
@@ -111,7 +111,7 @@ describe("Lease", () => {
 
   test("silently denied on unauthorized", async () => {
     const scope = nock(BASE).post("/metrics/lease").reply(401)
-    expect(await lease.requestIfDue({ hold: holdTrue })).toBe(false)
+    expect(await lease.requestIfDue({ hold: holdTrue })).toBe("unauthorized")
     expect(scope.isDone()).toBe(true)
     expect(lease.granted()).toBe(false)
   })
@@ -124,7 +124,7 @@ describe("Lease", () => {
         job_queues: [{ name: "worker", strategy: "jqs" }],
       }),
     )
-    expect(await lease.requestIfDue({ hold: holdTrue })).toBe(true)
+    expect(await lease.requestIfDue({ hold: holdTrue })).toBe("ok")
     expect(scope.isDone()).toBe(true)
 
     expect(lease.jobQueues).toEqual([])
@@ -321,26 +321,27 @@ describe("Lease", () => {
     expect(lease.jobQueues).toEqual([])
 
     grant()
-    expect(await lease.requestIfDue({ hold: holdTrue })).toBe(true)
+    expect(await lease.requestIfDue({ hold: holdTrue })).toBe("ok")
     expect(lease.granted()).toBe(true)
   })
 
-  test("a request tells whether a response was applied", async () => {
+  test("a request distinguishes applied, unauthorized, and skipped", async () => {
     grant()
-    expect(await lease.requestIfDue({ hold: holdTrue })).toBe(true)
-    expect(await lease.requestIfDue({ hold: holdTrue })).toBe(false)
+    expect(await lease.requestIfDue({ hold: holdTrue })).toBe("ok")
+    expect(await lease.requestIfDue({ hold: holdTrue })).toBeNull()
 
     freezeTime(1015)
     grant({ "HireFire-Lease-Granted": "false" })
-    expect(await lease.requestIfDue({ hold: holdTrue })).toBe(true)
+    expect(await lease.requestIfDue({ hold: holdTrue })).toBe("ok")
 
     freezeTime(1030)
     grant()
-    expect(await lease.requestIfDue({ hold: () => false })).toBe(true)
+    expect(await lease.requestIfDue({ hold: () => false })).toBe("ok")
 
-    freezeTime(1045)
-    nock(BASE).post("/metrics/lease").reply(401)
-    expect(await lease.requestIfDue({ hold: holdTrue })).toBe(false)
+    freezeTime(1090)
+    const scope = nock(BASE).post("/metrics/lease").reply(401)
+    expect(await lease.requestIfDue({ hold: holdTrue })).toBe("unauthorized")
+    expect(scope.isDone()).toBe(true)
   })
 
   describe("a plan that the client cannot read", () => {
@@ -712,7 +713,7 @@ describe("Lease", () => {
       "HireFire-Lease-Granted": "1",
       "HireFire-Sample-Frequency": "15",
     })
-    expect(await lease.requestIfDue({ hold: holdTrue })).toBe(true)
+    expect(await lease.requestIfDue({ hold: holdTrue })).toBe("ok")
     expect(scope.isDone()).toBe(true)
     expect(lease.granted()).toBe(false)
   })
