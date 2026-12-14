@@ -115,6 +115,27 @@ describe("sample", () => {
     )
   })
 
+  test("a rejected value hides URL credentials before truncating", () => {
+    expect(formatSampleValue("redis://user:secret@host:6379/0")).toBe(
+      'string("redis://***@host:6379/0")',
+    )
+    expect(
+      formatSampleValue(
+        `postgres://user:${"s".repeat(70)}@db.example.com:5432/app`,
+      ),
+    ).toBe('string("postgres://***@db.example.com:5432/app")')
+    expect(
+      formatSampleValue("postgres://db.example.com/app?password=secret"),
+    ).toBe('string("postgres://db.example.com/app?***")')
+    expect(
+      formatSampleValue({
+        toString() {
+          return "rediss://:secret@redis.example:6380/0"
+        },
+      }),
+    ).toBe('object("rediss://***@redis.example:6380/0")')
+  })
+
   test("a value that cannot be printed is named by its type alone", () => {
     const unprintable = {
       toString() {

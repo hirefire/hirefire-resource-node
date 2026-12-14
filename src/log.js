@@ -117,6 +117,7 @@ module.exports = safeLog
 module.exports.Once = Once
 module.exports.address = address
 module.exports.formatError = formatError
+module.exports.hideCredentials = hideCredentials
 module.exports.oneLine = oneLine
 module.exports.quote = quote
 module.exports.reason = reason

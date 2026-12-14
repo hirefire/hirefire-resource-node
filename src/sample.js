@@ -1,4 +1,4 @@
-const { quote } = require("./log")
+const { hideCredentials, quote } = require("./log")
 
 const TEXT = /^[ \t\r\n]*([0-9]+(?:\.[0-9]+)?)[ \t\r\n]*$/
 
@@ -22,7 +22,7 @@ function parseText(text) {
 function formatSampleValue(value) {
   try {
     const text = value === null ? "null" : typeof value
-    const whole = String(value)
+    const whole = hideCredentials(String(value))
     const bytes = Buffer.from(whole)
     const preview =
       bytes.length > 64 ? bytes.subarray(0, 64).toString() + "…" : whole
