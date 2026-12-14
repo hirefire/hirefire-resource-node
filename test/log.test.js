@@ -34,6 +34,13 @@ describe("safeLog", () => {
     ],
     ["redis://:secret@host/0?password=other#x", "redis://***@host/0"],
     ["redis://:pa?ss#wo@host/0", "redis://***"],
+    ["redis://user:my secret@host:6379/0", "redis://***@host:6379/0"],
+    ["redis://user:p\nSECRET@host:6379/0", "redis://***@host:6379/0"],
+    [
+      "redis://user:p\t\r\nSECRET@host:6379/0?password=other#frag",
+      "redis://***@host:6379/0",
+    ],
+    ["redis://:pa?my secret@host/0", "redis://***"],
     ["postgres://db.example/app?password=secret", "postgres://db.example/app"],
     ["redis://host\n:6379", "redis://host\\n:6379"],
   ])("address names %j as %j", (url, expected) => {

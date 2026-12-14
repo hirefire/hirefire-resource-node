@@ -52,27 +52,29 @@ function oneLine(text) {
   return text.replace(/(?! )[\p{C}\p{Z}]/gu, escape)
 }
 
+function hideRun(run) {
+  const start = run.indexOf("://")
+  if (start < 0) return run
+
+  const rest = start + 3
+  const found = run.slice(rest).search(/[?#]/)
+  const query = found < 0 ? run.length : rest + found
+  if (run.includes("@", query)) return `${run.slice(0, rest)}***`
+
+  const at = run.lastIndexOf("@")
+  const head =
+    at >= rest
+      ? `${run.slice(0, rest)}***${run.slice(at, query)}`
+      : run.slice(0, query)
+  return found < 0 ? head : `${head}${run[query]}***`
+}
+
 function hideCredentials(text) {
-  return text.replace(/[^ \t\n\v\f\r]+/g, (run) => {
-    const start = run.indexOf("://")
-    if (start < 0) return run
-
-    const rest = start + 3
-    const found = run.slice(rest).search(/[?#]/)
-    const query = found < 0 ? run.length : rest + found
-    if (run.includes("@", query)) return `${run.slice(0, rest)}***`
-
-    const at = run.lastIndexOf("@")
-    const head =
-      at >= rest
-        ? `${run.slice(0, rest)}***${run.slice(at, query)}`
-        : run.slice(0, query)
-    return found < 0 ? head : `${head}${run[query]}***`
-  })
+  return text.replace(/[^ \t\n\v\f\r]+/g, hideRun)
 }
 
 function address(url) {
-  return oneLine(hideCredentials(String(url))).replace(/[?#].*$/, "")
+  return oneLine(hideRun(String(url))).replace(/[?#].*$/, "")
 }
 
 function formatError(error) {
