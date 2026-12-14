@@ -334,6 +334,60 @@ describe("Sender", () => {
     expect(withoutTrace).toHaveBeenCalledTimes(1)
   })
 
+  test("falls back to untraced payload when JSON encoding a traced payload throws", async () => {
+    process.env.DYNO = "web.1"
+    const bodies = captureIngest()
+    const sender = makeSender(() => true)
+    const withoutTrace = jest.spyOn(Payload, "withoutTrace")
+
+    const cyclic = {}
+    cyclic.self = cyclic
+    freezeTime(1000)
+    sender.trace(cyclic)
+    await sender.flush()
+
+    expect(bodies).toHaveLength(1)
+    expect(bodies[0]).toEqual([{ name: "web", metrics: { rqt: { 1000: [] } } }])
+    expect(bodies[0][0].sample_trace).toBeUndefined()
+    expect(withoutTrace).toHaveBeenCalledTimes(1)
+
+    freezeTime(1001)
+    sender.trace({
+      toJSON() {
+        throw new RangeError("too deep")
+      },
+    })
+    await sender.flush()
+
+    expect(bodies).toHaveLength(2)
+    expect(bodies[1]).toEqual([{ name: "web", metrics: { rqt: { 1001: [] } } }])
+    expect(withoutTrace).toHaveBeenCalledTimes(2)
+
+    freezeTime(1002)
+    await sender.flush()
+    expect(bodies).toHaveLength(3)
+    expect(withoutTrace).toHaveBeenCalledTimes(2)
+  })
+
+  test("rethrows JSON encoding failures when no sample trace is attached", async () => {
+    process.env.DYNO = "web.1"
+    const bodies = captureIngest()
+    const sender = makeSender(() => false)
+
+    jest.spyOn(JSON, "stringify").mockImplementationOnce(() => {
+      throw new TypeError("encode failed")
+    })
+    freezeTime(1000)
+    config().buffer.sample("web", "rqt", 7)
+    await sender.report()
+
+    expect(bodies).toHaveLength(0)
+    expect(sender.failing).toBe(true)
+    expect(config().buffer.flush().web.rqt).toEqual({
+      1000: { sum: 7, count: 1 },
+    })
+  })
+
   test("isolates failing CPU sources, logs once per minute, and survives activeCpuSources or buffer errors", async () => {
     process.env.HIREFIRE_SERVICE_NAME = "clock"
     captureIngest()

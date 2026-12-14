@@ -123,7 +123,13 @@ class Sender {
   }
 
   _encode(entries) {
-    const body = JSON.stringify(entries)
+    let body
+    try {
+      body = JSON.stringify(entries)
+    } catch (error) {
+      if (!Payload.traced(entries)) throw error
+      return JSON.stringify(Payload.withoutTrace(entries))
+    }
     if (
       Buffer.byteLength(body) <= Sender.PAYLOAD_SIZE_LIMIT ||
       !Payload.traced(entries)

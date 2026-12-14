@@ -1,5 +1,7 @@
 const safeLog = require("./log")
 
+const MAX_DEPTH = 16
+
 function elapsedMs(from) {
   return Math.round((performance.now() - from) * 1000) / 1000
 }
@@ -23,7 +25,45 @@ function safeQueues(queues) {
   return names
 }
 
+function sanitize(value, depth = 0, seen = new Set()) {
+  if (
+    value === null ||
+    typeof value === "boolean" ||
+    typeof value === "string"
+  ) {
+    return value
+  }
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : null
+  }
+  if (typeof value !== "object" || depth >= MAX_DEPTH || seen.has(value)) {
+    return null
+  }
+
+  seen.add(value)
+  try {
+    if (Array.isArray(value)) {
+      return Array.from(value, (item) => sanitize(item, depth + 1, seen))
+    }
+
+    const copy = {}
+    for (const [key, item] of Object.entries(value)) {
+      Object.defineProperty(copy, key, {
+        value: sanitize(item, depth + 1, seen),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      })
+    }
+    return copy
+  } finally {
+    seen.delete(value)
+  }
+}
+
 class Probe {
+  static MAX_DEPTH = MAX_DEPTH
+
   static start() {
     return new Probe()
   }
@@ -51,7 +91,7 @@ class Probe {
       queues: safeQueues(entry?.queues),
       options:
         options && typeof options === "object" && !Array.isArray(options)
-          ? options
+          ? sanitize(options)
           : {},
       ms: Math.round(Number(ms) * 1000) / 1000,
     })

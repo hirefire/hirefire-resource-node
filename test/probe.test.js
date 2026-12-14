@@ -280,4 +280,128 @@ describe("Probe", () => {
       '[HireFire] sample adapter="bullmq" strategy= queues=default,7,true ms=1.5',
     )
   })
+
+  test("record sanitizes non-finite numbers, non-JSON values, and preserves shared non-cyclic objects", () => {
+    const shared = { k: 1 }
+    const sparse = []
+    sparse[1] = "two"
+    const probe = Probe.start()
+    probe.record(
+      {
+        adapter: "bullmq",
+        strategy: "jql",
+        queues: ["default"],
+        options: {
+          finite: 1.5,
+          flag: true,
+          nil: null,
+          text: "public",
+          inf: Infinity,
+          ninf: -Infinity,
+          nan: NaN,
+          undef: undefined,
+          big: 1n,
+          fn: () => {},
+          sym: Symbol("x"),
+          nested: [1, NaN, { ok: "yes", bad: Infinity }],
+          sparse,
+          sharedA: shared,
+          sharedB: shared,
+        },
+      },
+      1.5,
+    )
+
+    const payload = probe.finish()
+    expect(payload.ops[0].options).toEqual({
+      finite: 1.5,
+      flag: true,
+      nil: null,
+      text: "public",
+      inf: null,
+      ninf: null,
+      nan: null,
+      undef: null,
+      big: null,
+      fn: null,
+      sym: null,
+      nested: [1, null, { ok: "yes", bad: null }],
+      sparse: [null, "two"],
+      sharedA: { k: 1 },
+      sharedB: { k: 1 },
+    })
+    expect(() => JSON.stringify(payload)).not.toThrow()
+  })
+
+  test("record caps options nesting depth and handles cyclic objects and arrays", () => {
+    expect(Probe.MAX_DEPTH).toBe(16)
+
+    const deep = {}
+    let cursor = deep
+    for (let i = 0; i < 30; i++) {
+      cursor.nested = {}
+      cursor = cursor.nested
+    }
+
+    let deepArray = 1
+    for (let i = 0; i < 20; i++) deepArray = [deepArray]
+
+    let atLimit = { leaf: "ok", deeper: { drop: true } }
+    for (let i = 0; i < Probe.MAX_DEPTH - 2; i++) atLimit = { child: atLimit }
+
+    const cyclic = { name: "loop" }
+    cyclic.self = cyclic
+    const cyclicArray = []
+    cyclicArray.push(cyclicArray)
+
+    const protoOptions = JSON.parse('{"__proto__":{"polluted":true}}')
+
+    const probe = Probe.start()
+    probe.record(
+      {
+        adapter: "bullmq",
+        strategy: "jql",
+        options: {
+          nested: deep.nested,
+          deepArray,
+          atLimit,
+          cyclicArray,
+        },
+      },
+      1,
+    )
+    probe.record({ adapter: "bullmq", strategy: "jql", options: cyclic }, 1)
+    probe.record(
+      { adapter: "bullmq", strategy: "jql", options: protoOptions },
+      1,
+    )
+
+    const payload = probe.finish()
+    expect(() => JSON.stringify(payload)).not.toThrow()
+
+    let node = payload.ops[0].options
+    let depth = 0
+    while (node && typeof node === "object" && "nested" in node) {
+      depth += 1
+      node = node.nested
+    }
+    expect(depth).toBe(Probe.MAX_DEPTH)
+    expect(node).toBeNull()
+
+    let arrNode = payload.ops[0].options.deepArray
+    for (let i = 0; i < Probe.MAX_DEPTH - 1; i++) {
+      expect(Array.isArray(arrNode)).toBe(true)
+      arrNode = arrNode[0]
+    }
+    expect(arrNode).toBeNull()
+
+    let leafNode = payload.ops[0].options.atLimit
+    for (let i = 0; i < Probe.MAX_DEPTH - 2; i++) leafNode = leafNode.child
+    expect(leafNode).toEqual({ leaf: "ok", deeper: null })
+
+    expect(payload.ops[0].options.cyclicArray).toEqual([null])
+    expect(payload.ops[1].options).toEqual({ name: "loop", self: null })
+    expect(Object.hasOwn(payload.ops[2].options, "__proto__")).toBe(true)
+    expect(payload.ops[2].options.polluted).toBeUndefined()
+  })
 })
