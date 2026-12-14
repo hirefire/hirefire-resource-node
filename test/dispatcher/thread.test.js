@@ -14,6 +14,7 @@ const {
   withEnv,
 } = require("../support")
 const HireFire = require("../../src")
+const Host = require("../../src/host")
 const Thread = require("../../src/dispatcher/thread")
 const Sender = require("../../src/dispatcher/sender")
 const Context = require("../../src/dispatcher/thread/context")
@@ -129,8 +130,10 @@ function fakeWorker({ answers = false, refuses = () => false } = {}) {
   return worker
 }
 
-function threadOn(worker, failed = () => {}, tracing = () => false) {
-  return new Thread(HireFire.configuration, tracing, failed, worker)
+function threadOn(worker, failed = () => {}, tracing = () => false, hold) {
+  return hold === undefined
+    ? new Thread(HireFire.configuration, tracing, failed, worker)
+    : new Thread(HireFire.configuration, tracing, failed, worker, hold)
 }
 
 describe("Thread", () => {
@@ -301,6 +304,105 @@ describe("Thread", () => {
 
       expect(worker.unrefs).toBe(1)
       expect(worker.posted).toEqual([expect.objectContaining({ type: "tick" })])
+    })
+
+    test("defers the initial tick when holding the first pass", () => {
+      const worker = fakeWorker()
+      thread = threadOn(worker, undefined, undefined, 1)
+
+      expect(worker.unrefs).toBe(1)
+      expect(worker.posted).toEqual([])
+
+      thread.report()
+      expect(worker.posted).toEqual([expect.objectContaining({ type: "tick" })])
+    })
+
+    test("does not emit identity or CPU warnings during boot while holding the first pass, and stays silent on handover", async () => {
+      const scenarios = [
+        () => {
+          process.env.DYNO = "web.1"
+          process.env.HIREFIRE_SERVICE_NAME = "other"
+        },
+        () => {
+          process.env.DYNO = "web.1"
+          process.env.HIREFIRE_SERVICE_NAME = "x".repeat(129)
+        },
+        () => {
+          delete process.env.DYNO
+          delete process.env.HIREFIRE_SERVICE_NAME
+          jest.spyOn(Host, "mayHandOver").mockReturnValue(true)
+        },
+      ]
+
+      for (const setup of scenarios) {
+        jest.restoreAllMocks()
+        await HireFire.reset()
+        process.env.HIREFIRE_TOKEN = "thread-token"
+        setup()
+        const worker = fakeWorker()
+        jest.spyOn(worker_threads, "Worker").mockImplementation(() => worker)
+        const lines = capture()
+
+        HireFire.boot()
+
+        expect(worker.posted).toEqual([])
+        expect(lines).toEqual([["info", "[HireFire] Starting dispatcher."]])
+
+        await HireFire.configuration.dispatcher.stop({ flush: false })
+
+        expect(worker.posted).toEqual([])
+        expect(worker.terminated).toBe(1)
+        expect(lines).toEqual([
+          ["info", "[HireFire] Starting dispatcher."],
+          ["info", "[HireFire] Dispatcher stopped."],
+        ])
+      }
+    })
+
+    test("emits deferred identity warnings only after the hold elapses, after Starting dispatcher", async () => {
+      jest.useFakeTimers()
+      process.env.DYNO = "web.1"
+      process.env.HIREFIRE_SERVICE_NAME = "other"
+      const worker = fakeWorker()
+      jest.spyOn(worker_threads, "Worker").mockImplementation(() => worker)
+      const lines = capture()
+
+      HireFire.boot()
+
+      expect(worker.posted).toEqual([])
+      expect(lines).toEqual([["info", "[HireFire] Starting dispatcher."]])
+
+      await jest.advanceTimersByTimeAsync(999)
+      expect(worker.posted).toEqual([])
+      expect(lines).toEqual([["info", "[HireFire] Starting dispatcher."]])
+
+      await jest.advanceTimersByTimeAsync(1)
+      expect(worker.posted).toHaveLength(1)
+      expect(lines).toEqual([
+        ["info", "[HireFire] Starting dispatcher."],
+        [
+          "warn",
+          expect.stringContaining("HIREFIRE_SERVICE_NAME (other) does not"),
+        ],
+      ])
+    })
+
+    test("stop with flush during the hold still ticks and stops cleanly", async () => {
+      process.env.DYNO = "web.1"
+      const worker = fakeWorker({ answers: true })
+      jest.spyOn(worker_threads, "Worker").mockImplementation(() => worker)
+
+      HireFire.boot()
+      expect(worker.posted).toEqual([])
+
+      expect(
+        await HireFire.configuration.dispatcher.stop({ flush: true }),
+      ).toBe(true)
+      expect(worker.posted.map((message) => message.type)).toEqual([
+        "tick",
+        "stop",
+      ])
+      expect(worker.terminated).toBe(1)
     })
 
     test("hands over a sample at once, and the next ones once 100 ms have passed", () => {
@@ -862,7 +964,7 @@ describe("Thread", () => {
     })
 
     test("when the first tick fails at start, Session keeps the fallback sender active", async () => {
-      process.env.DYNO = "web.1"
+      process.env.DYNO = "worker.1"
       const requests = await ingest()
       const worker = fakeWorker({ refuses: () => true })
       jest.spyOn(worker_threads, "Worker").mockImplementation(() => worker)
@@ -1177,6 +1279,21 @@ describe("Thread", () => {
 
       await until(() => requests.length > 0)
       expect(requests[0].at - started).toBeGreaterThanOrEqual(950)
+    }, 15_000)
+
+    test("does not hold a second time when the first tick arrives after the hold has elapsed", async () => {
+      const requests = await ingest()
+      open({ hold: 0.25 })
+      await wait(300)
+      const sentAt = Date.now()
+      port.postMessage({
+        type: "tick",
+        data: { worker: { jqs: { [Math.floor(sentAt / 1000)]: 42 } } },
+        state: state(),
+      })
+
+      await until(() => requests.length > 0)
+      expect(requests[0].at - sentAt).toBeLessThan(150)
     }, 15_000)
 
     test("sends its first pass at once without a hold", async () => {

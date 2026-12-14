@@ -48,7 +48,7 @@ class Thread {
         "[HireFire] Dispatching from a thread of its own.",
       )
     }
-    const thread = new Thread(configuration, tracing, failed, worker)
+    const thread = new Thread(configuration, tracing, failed, worker, hold)
     return thread._gone ? null : thread
   }
 
@@ -84,7 +84,7 @@ class Thread {
     )
   }
 
-  constructor(configuration, tracing, failed, worker) {
+  constructor(configuration, tracing, failed, worker, hold = 0) {
     this._configuration = configuration
     this._tracing = tracing
     this._failed = failed
@@ -99,7 +99,7 @@ class Thread {
     worker.unref()
     this._hook = () => this._sampled()
     configuration.buffer.onSample = this._hook
-    this.tick()
+    if (hold <= 0) this.tick()
   }
 
   halt() {

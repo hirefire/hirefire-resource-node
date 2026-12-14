@@ -8,11 +8,15 @@ function serve(port, { hold = 0 } = {}) {
   const context = new Context(port)
   const sender = new Sender(context, () => context.tracing)
   const loop = new Loop(context)
+  const readyAt = hold > 0 ? performance.now() + hold * 1000 : null
   let running = null
   let stopping = false
 
   async function run() {
-    if (hold > 0) await loop.pause(hold)
+    if (readyAt !== null) {
+      const remaining = (readyAt - performance.now()) / 1000
+      if (remaining > 0) await loop.pause(remaining)
+    }
     await loop.cycle(() => sender.report())
   }
 
