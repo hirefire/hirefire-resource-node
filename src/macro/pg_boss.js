@@ -224,10 +224,12 @@ async function jobColumns(client, schema, connection) {
       row.table_name === "queue" ? `queue.${row.column_name}` : row.column_name,
     ),
   )
-  if (columnsCache.size >= COLUMNS_CACHE_LIMIT && !columnsCache.has(key)) {
-    columnsCache.delete(columnsCache.keys().next().value)
+  if (columns.size > 0) {
+    if (columnsCache.size >= COLUMNS_CACHE_LIMIT && !columnsCache.has(key)) {
+      columnsCache.delete(columnsCache.keys().next().value)
+    }
+    columnsCache.set(key, { columns, until: Date.now() + COLUMNS_TTL * 1000 })
   }
-  columnsCache.set(key, { columns, until: Date.now() + COLUMNS_TTL * 1000 })
   return columns
 }
 

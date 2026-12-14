@@ -546,7 +546,7 @@ describe("pg-boss connection lifecycle", () => {
       query.mock.calls.filter(([sql]) => /information_schema/.test(sql)).length
     query.mockResolvedValue(size)
 
-    query.mockResolvedValueOnce(columns())
+    query.mockResolvedValueOnce(columns("expire_seconds"))
     await jobQueueSize({ connection: url, schema: "pgboss" })
     await jobQueueSize({ connection: url, schema: "pgboss" })
     await jobQueueWorking({ connection: url, schema: "pgboss" })
@@ -567,22 +567,56 @@ describe("pg-boss connection lifecycle", () => {
     expect(reads()).toBe(2)
     expect(query.mock.calls.at(-1)[0]).toMatch(/NOT blocked/)
 
-    query.mockResolvedValueOnce(columns())
+    query.mockResolvedValueOnce(columns("expire_seconds"))
     await jobQueueSize({ connection: url, schema: "other" })
     expect(reads()).toBe(3)
     expect(query.mock.calls.at(-1)[0]).not.toMatch(/NOT blocked/)
 
-    query.mockResolvedValueOnce(columns())
+    query.mockResolvedValueOnce(columns("expire_seconds"))
     await jobQueueSize({ connection: `${url}-2`, schema: "pgboss" })
     expect(reads()).toBe(4)
     expect(query.mock.calls.at(-1)[0]).not.toMatch(/NOT blocked/)
+  })
+
+  test("an empty catalog probe is not cached before the schema exists", async () => {
+    const url = "postgres://localhost/boot-before-schema"
+    const reads = () =>
+      query.mock.calls.filter(([sql]) => /information_schema/.test(sql)).length
+
+    query
+      .mockResolvedValueOnce(columns())
+      .mockRejectedValueOnce(new Error('relation "pgboss.job" does not exist'))
+    await expect(
+      jobQueueSize({ connection: url, schema: "pgboss" }),
+    ).rejects.toThrow('relation "pgboss.job" does not exist')
+    expect(reads()).toBe(1)
+
+    jest.setSystemTime(clock + 1_000)
+    query
+      .mockResolvedValueOnce(
+        columns("expire_seconds", "blocked", "queue.paused_on"),
+      )
+      .mockResolvedValueOnce({ rows: [{ job_queue_size: "2" }] })
+      .mockResolvedValueOnce({ rows: [{ job_queue_size: "3" }] })
+    await expect(
+      jobQueueSize({ connection: url, schema: "pgboss" }),
+    ).resolves.toBe(2)
+    expect(reads()).toBe(2)
+    expect(query.mock.calls.at(-1)[0]).toMatch(/NOT blocked/)
+    expect(query.mock.calls.at(-1)[0]).toMatch(/paused_on/)
+
+    jest.setSystemTime(clock + 2_000)
+    await expect(
+      jobQueueSize({ connection: url, schema: "pgboss" }),
+    ).resolves.toBe(3)
+    expect(reads()).toBe(2)
   })
 
   test("a borrowed pool is told apart by its connection string, by its host, port, and database, or by itself", async () => {
     const size = { rows: [{ job_queue_size: "0" }] }
     function pool(fields) {
       const answer = async (sql) =>
-        /information_schema/.test(sql) ? columns() : size
+        /information_schema/.test(sql) ? columns("expire_seconds") : size
       return { ...fields, query: jest.fn(answer) }
     }
     async function reads(borrowed) {
@@ -616,9 +650,9 @@ describe("pg-boss connection lifecycle", () => {
     const first = {
       query: jest
         .fn()
-        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce(columns("expire_seconds"))
         .mockResolvedValueOnce({ rows: [{ job_queue_size: "1" }] })
-        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce(columns("expire_seconds"))
         .mockResolvedValueOnce({ rows: [{ job_queue_size: "1" }] }),
     }
     await expect(jobQueueSize({ pool: first })).resolves.toBe(1)
@@ -627,7 +661,7 @@ describe("pg-boss connection lifecycle", () => {
       const wrapper = {
         query: jest
           .fn()
-          .mockResolvedValueOnce({ rows: [] })
+          .mockResolvedValueOnce(columns("expire_seconds"))
           .mockResolvedValueOnce({ rows: [{ job_queue_size: "0" }] }),
       }
       await expect(jobQueueSize({ pool: wrapper })).resolves.toBe(0)
