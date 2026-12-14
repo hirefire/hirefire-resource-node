@@ -46,11 +46,15 @@ describe("Host", () => {
     expect(Host.startsAtBoot()).toBe(false)
   })
 
-  test("a worker thread below a thread that loaded the client does not start at boot", async () => {
+  test("a worker thread below a thread that loaded the client does not start at boot or overwrite the owner", async () => {
     const source = `
-      const { parentPort } = require("worker_threads")
+      const { parentPort, threadId, getEnvironmentData } = require("worker_threads")
       const Host = require(${JSON.stringify(require.resolve("../src/host"))})
-      parentPort.postMessage(Host.startsAtBoot())
+      parentPort.postMessage({
+        startsAtBoot: Host.startsAtBoot(),
+        owner: getEnvironmentData("hirefire-resource"),
+        threadId,
+      })
     `
     const answer = await new Promise((resolve, reject) => {
       const worker = new Worker(source, { eval: true })
@@ -58,7 +62,9 @@ describe("Host", () => {
       worker.once("error", reject)
     })
 
-    expect(answer).toBe(false)
+    expect(answer.startsAtBoot).toBe(false)
+    expect(answer.owner).toBe(0)
+    expect(answer.owner).not.toBe(answer.threadId)
   })
 
   describe("the channel to the main thread", () => {
@@ -90,27 +96,50 @@ describe("Host", () => {
       }
     }
 
-    function load({ main = false, owner, BroadcastChannel = Channel } = {}) {
-      Channel.opened = []
+    const HOST_KEY = Symbol.for("hirefire-resource:host")
+
+    function load({
+      main = false,
+      owner,
+      BroadcastChannel = Channel,
+      setEnvironmentData = jest.fn(),
+      fresh = true,
+    } = {}) {
+      if (fresh) Channel.opened = []
+      const saved = fresh ? globalThis[HOST_KEY] : undefined
+      if (fresh) delete globalThis[HOST_KEY]
       let host
-      jest.isolateModules(() => {
-        jest.doMock("worker_threads", () => ({
-          ...jest.requireActual("worker_threads"),
-          isMainThread: main,
-          threadId: main ? 0 : 7,
-          getEnvironmentData: () => owner,
-          setEnvironmentData: () => {},
-          BroadcastChannel,
-        }))
-        host = require("../src/host")
-      })
-      jest.dontMock("worker_threads")
-      return { host, channel: Channel.opened[0] }
+      try {
+        jest.isolateModules(() => {
+          jest.doMock("worker_threads", () => ({
+            ...jest.requireActual("worker_threads"),
+            isMainThread: main,
+            threadId: main ? 0 : 7,
+            getEnvironmentData: () => owner,
+            setEnvironmentData,
+            BroadcastChannel,
+          }))
+          host = require("../src/host")
+        })
+      } finally {
+        jest.dontMock("worker_threads")
+        if (fresh) {
+          if (saved === undefined) delete globalThis[HOST_KEY]
+          else globalThis[HOST_KEY] = saved
+        }
+      }
+      return {
+        host,
+        channel: Channel.opened[0],
+        channels: Channel.opened,
+        setEnvironmentData,
+      }
     }
 
     test("the main thread announces itself and answers each worker thread that asks", () => {
-      const { host, channel } = load({ main: true })
+      const { host, channel, setEnvironmentData } = load({ main: true })
 
+      expect(setEnvironmentData).toHaveBeenCalledWith("hirefire-resource", 0)
       expect(channel.name).toBe("hirefire-resource")
       expect(channel.unrefed).toBe(true)
       expect(channel.posted).toEqual(["above"])
@@ -124,10 +153,11 @@ describe("Host", () => {
     })
 
     test("a worker thread with no client above it asks, and hands over when the main thread answers", () => {
-      const { host, channel } = load()
+      const { host, channel, setEnvironmentData } = load()
       const handOver = jest.fn()
       host.onHandOver(handOver)
 
+      expect(setEnvironmentData).toHaveBeenCalledWith("hirefire-resource", 7)
       expect(channel.unrefed).toBe(true)
       expect(channel.posted).toEqual(["ask"])
       expect(host.startsAtBoot()).toBe(true)
@@ -152,12 +182,42 @@ describe("Host", () => {
       expect(host.startsAtBoot()).toBe(false)
     })
 
-    test("a worker thread below a thread that loaded the client opens no channel", () => {
-      const { host, channel } = load({ owner: 3 })
+    test("a worker thread below a thread that loaded the client opens no channel and keeps the owner in environment data", () => {
+      const { host, channel, setEnvironmentData } = load({ owner: 3 })
 
       expect(channel).toBeUndefined()
+      expect(setEnvironmentData).not.toHaveBeenCalled()
       expect(host.startsAtBoot()).toBe(false)
       expect(host.mayHandOver()).toBe(false)
+    })
+
+    test("a second load of the host module in the same thread reuses the channel and notifies every handover listener", () => {
+      const saved = globalThis[HOST_KEY]
+      delete globalThis[HOST_KEY]
+      Channel.opened = []
+      try {
+        const first = load({ fresh: false })
+        const second = load({ fresh: false })
+
+        expect(second.host).toBe(first.host)
+        expect(Channel.opened).toHaveLength(1)
+        expect(first.channel.posted).toEqual(["ask"])
+
+        const handOverFirst = jest.fn()
+        const handOverSecond = jest.fn()
+        first.host.onHandOver(handOverFirst)
+        second.host.onHandOver(handOverSecond)
+
+        first.channel.deliver("above")
+
+        expect(handOverFirst).toHaveBeenCalledTimes(1)
+        expect(handOverSecond).toHaveBeenCalledTimes(1)
+        expect(first.host.startsAtBoot()).toBe(false)
+        expect(second.host.startsAtBoot()).toBe(false)
+      } finally {
+        if (saved === undefined) delete globalThis[HOST_KEY]
+        else globalThis[HOST_KEY] = saved
+      }
     })
 
     test("a worker thread whose channel cannot be opened keeps the rule of the environment data", () => {
