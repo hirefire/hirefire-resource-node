@@ -173,7 +173,38 @@ describe("MetricsBuffer", () => {
   test("a repopulate of seconds that are all too old keeps none", () => {
     freezeTime(100)
     buffer.repopulate("web", "rqt", { 39: { sum: 5, count: 1 } })
-    expect(buffer.flush().web.rqt).toEqual({})
+    expect(buffer.flush()).toEqual({})
+  })
+
+  test("repopulate skips buckets with non-positive count and leaves no empty series", () => {
+    freezeTime(100)
+    buffer.repopulate("web", "rqt", {
+      99: { sum: 5, count: -1 },
+      100: { sum: 0, count: 0 },
+    })
+    expect(buffer.flush()).toEqual({})
+
+    buffer.repopulate("web", "rqt", {
+      97: { sum: 4, count: 1 },
+      98: { sum: 0, count: 0 },
+      99: { sum: 5, count: -1 },
+      100: { sum: 10, count: 2 },
+    })
+    expect(buffer.flush().web.rqt).toEqual({
+      97: { sum: 4, count: 1 },
+      100: { sum: 10, count: 2 },
+    })
+  })
+
+  test("repopulate prunes expired seconds once the series exceeds the prune threshold", () => {
+    for (let second = 1; second <= 65; second++) {
+      freezeTime(second)
+      buffer.sample("web", "rqt", 1)
+    }
+
+    freezeTime(200)
+    buffer.repopulate("web", "rqt", { 200: { sum: 5, count: 1 } })
+    expect(Object.keys(buffer.flush().web.rqt)).toEqual(["200"])
   })
 
   test("handles prototype property names without polluting Object.prototype", () => {

@@ -46,13 +46,15 @@ class MetricsBuffer {
     if (!rqt(strategy)) return
 
     const now = Math.floor(Date.now() / 1000)
-    const series = this._seriesFor(name, strategy)
+    let series = null
     for (const [second, { sum, count }] of Object.entries(data)) {
-      if (Number(second) < now - this._ttl) continue
+      if (Number(second) < now - this._ttl || count <= 0) continue
 
+      series ??= this._seriesFor(name, strategy)
       const existing = series[second] ?? EMPTY_BUCKET
       series[second] = clampRqt(existing.sum + sum, existing.count + count)
     }
+    if (series) prune(series, now, this._ttl)
   }
 
   absorb(data) {
