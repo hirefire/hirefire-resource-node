@@ -24,10 +24,27 @@ describe("Env", () => {
     expect(Env.clean(" web ")).toBe("web")
     expect(Env.clean(7)).toBe("7")
     expect(Env.clean(0)).toBe("0")
+    expect(Env.clean(true)).toBe("true")
+    expect(Env.clean(false)).toBe("false")
     expect(Env.clean("")).toBeNull()
     expect(Env.clean(" \t\n")).toBeNull()
     expect(Env.clean(null)).toBeNull()
     expect(Env.clean(undefined)).toBeNull()
+  })
+
+  test("clean answers null for objects, functions, and symbols without calling toString", () => {
+    const throwing = {
+      toString() {
+        throw new Error("should not be called")
+      },
+    }
+    expect(Env.clean({ toString: null })).toBeNull()
+    expect(Env.clean(Object.create(null))).toBeNull()
+    expect(Env.clean({})).toBeNull()
+    expect(Env.clean(["web"])).toBeNull()
+    expect(Env.clean(throwing)).toBeNull()
+    expect(Env.clean(() => "web")).toBeNull()
+    expect(Env.clean(Symbol("web"))).toBeNull()
   })
 
   test("turnedOff answers true for 0, false, and no in any case and with white space around them", () => {

@@ -1,3 +1,4 @@
+const Env = require("../env")
 const { quote } = require("../log")
 const Plan = require("../plan")
 const { JQL, JQS } = require("../strategy")
@@ -126,7 +127,7 @@ function validQueues(queues) {
   if (!Array.isArray(queues)) return []
 
   return queues
-    .map((queue) => String(queue ?? "").trim())
+    .map(Env.clean)
     .filter(
       (name) => name && Buffer.byteLength(name) <= Plan.MAX_QUEUE_NAME_BYTES,
     )

@@ -256,14 +256,7 @@ class Configuration {
 }
 
 function coerceName(name) {
-  let stripped = null
-  if (typeof name !== "symbol") {
-    try {
-      stripped = Env.clean(name)
-    } catch {
-      stripped = null
-    }
-  }
+  const stripped = Env.clean(name)
 
   if (stripped === null) {
     throw new TypeError(

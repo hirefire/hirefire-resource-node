@@ -4,6 +4,25 @@ function elapsedMs(from) {
   return Math.round((performance.now() - from) * 1000) / 1000
 }
 
+function safeText(value) {
+  if (typeof value === "string") return value
+  if (typeof value === "number" || typeof value === "boolean") {
+    return String(value)
+  }
+  return null
+}
+
+function safeQueues(queues) {
+  if (!Array.isArray(queues)) return []
+
+  const names = []
+  for (const queue of queues) {
+    const text = safeText(queue)
+    if (text !== null) names.push(text)
+  }
+  return names
+}
+
 class Probe {
   static start() {
     return new Probe()
@@ -25,12 +44,11 @@ class Probe {
   record(entry, ms) {
     this._payload = null
     const adapter = entry?.adapter
-    const queues = entry?.queues
     const options = entry?.options
     this._ops.push({
       adapter: adapter === "" || adapter == null ? null : adapter,
-      strategy: String(entry?.strategy ?? ""),
-      queues: Array.isArray(queues) ? queues : [],
+      strategy: safeText(entry?.strategy) ?? "",
+      queues: safeQueues(entry?.queues),
       options:
         options && typeof options === "object" && !Array.isArray(options)
           ? options
@@ -43,7 +61,7 @@ class Probe {
     if (this._payload == null) {
       this._payload = {
         wave_ms: elapsedMs(this._start),
-        ops: this._ops.map((op) => ({ ...op })),
+        ops: this._ops.map((op) => ({ ...op, queues: [...op.queues] })),
       }
     }
     return this._payload

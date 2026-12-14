@@ -579,6 +579,34 @@ describe("Sampler", () => {
     ])
   })
 
+  test("handles non-primitive queue entries during canSample and verbose rounds without throwing", async () => {
+    Plan.ADAPTERS.fake = planAdapter({ jobQueueSize: async () => 1 })
+    const entry = planned("worker", { queues: [{ toString: null }] })
+    const sampler = new Sampler(config())
+
+    expect(sampler.canSample([entry])).toBe(false)
+
+    process.env.HIREFIRE_VERBOSE = "1"
+    const trace = await sampler.round([entry], () => true)
+
+    expect(trace.ops).toEqual([
+      {
+        adapter: "fake",
+        strategy: "jqs",
+        queues: [],
+        options: {},
+        ms: 0,
+      },
+    ])
+    expect(messages("error")).toEqual([
+      '[HireFire] Plan queue list for "worker" had no valid names. Entry skipped.',
+    ])
+    expect(messages("info")).toEqual([
+      "[HireFire] sample_job_queues wave_ms=0 ops=1",
+      '[HireFire] sample adapter="fake" strategy=jqs queues= ms=0',
+    ])
+  })
+
   test("a process can sample a plan when it has a sampler or can run one of the entries", () => {
     const sampler = new Sampler(config())
 

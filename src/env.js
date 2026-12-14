@@ -3,7 +3,13 @@ function get(name) {
 }
 
 function clean(value) {
-  if (value == null) return null
+  if (
+    typeof value !== "string" &&
+    typeof value !== "number" &&
+    typeof value !== "boolean"
+  ) {
+    return null
+  }
   const stripped = String(value).trim()
   return stripped.length > 0 ? stripped : null
 }

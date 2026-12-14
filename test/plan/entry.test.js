@@ -141,6 +141,13 @@ describe("Plan entry", () => {
       'Plan queue list for "worker" had no valid names. Entry skipped.',
     )
     expect(entry({ queues: [null] }).problem).toBe("no_valid_queues")
+    expect(entry({ queues: [{ toString: null }] }).problem).toBe(
+      "no_valid_queues",
+    )
+    expect(entry({ queues: [Object.create(null)] }).problem).toBe(
+      "no_valid_queues",
+    )
+    expect(entry({ queues: [{}] }).problem).toBe("no_valid_queues")
     expect(entry({ queues: null }).problem).toBeNull()
     expect(entry({ queues: undefined }).problem).toBeNull()
     expect(entry({ queues: [] }).problem).toBeNull()
@@ -156,7 +163,19 @@ describe("Plan entry", () => {
   test("queue names are stripped and limited in length and number", () => {
     expect(Plan.MAX_QUEUES).toBe(64)
     expect(Plan.MAX_QUEUE_NAME_BYTES).toBe(128)
-    const names = [" default ", "", null, "x".repeat(128), "x".repeat(129), 7]
+    const names = [
+      " default ",
+      "",
+      null,
+      { toString: null },
+      Object.create(null),
+      {},
+      ["nested"],
+      "x".repeat(128),
+      "x".repeat(129),
+      7,
+      true,
+    ]
     const numbered = (count) =>
       Array.from({ length: count }, (_, index) => `q${index}`)
 
@@ -164,6 +183,7 @@ describe("Plan entry", () => {
       "default",
       "x".repeat(128),
       "7",
+      "true",
     ])
     expect(entry({ queues: names }).truncated).toBe(false)
     expect(entry({ queues: ["é".repeat(64), "é".repeat(65)] }).queues).toEqual([

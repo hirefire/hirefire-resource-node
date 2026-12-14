@@ -140,6 +140,9 @@ describe("Lease", () => {
           7,
           "worker",
           ["worker", "jqs"],
+          { name: { toString: null }, strategy: "jqs" },
+          { name: "worker", strategy: { toString: null } },
+          { name: {}, strategy: "jqs" },
           { name: "worker", strategy: "jqs" },
         ],
       }),
@@ -147,6 +150,31 @@ describe("Lease", () => {
     await lease.requestIfDue({ hold: holdTrue })
 
     expect(lease.jobQueues).toEqual([{ name: "worker", strategy: "jqs" }])
+  })
+
+  test("a grant with object name or strategy replaces a prior active grant without throwing", async () => {
+    grant(
+      { "HireFire-Lease-Granted": "true", "HireFire-Lease-TTL": "15" },
+      JSON.stringify({
+        job_queues: [{ name: "worker", strategy: "jqs" }],
+      }),
+    )
+    await lease.requestIfDue({ hold: holdTrue })
+    expect(lease.granted()).toBe(true)
+    expect(lease.jobQueues).toEqual([{ name: "worker", strategy: "jqs" }])
+
+    freezeTime(1015)
+    grant(
+      { "HireFire-Lease-Granted": "true", "HireFire-Lease-TTL": "15" },
+      JSON.stringify({
+        job_queues: [{ name: { toString: null }, strategy: "jqs" }],
+      }),
+    )
+    await expect(
+      lease.requestIfDue({ hold: (queues) => queues.length > 0 }),
+    ).resolves.toBe("ok")
+    expect(lease.granted()).toBe(false)
+    expect(lease.jobQueues).toEqual([])
   })
 
   test("a name of 128 bytes is kept and one of 129 bytes is skipped", async () => {

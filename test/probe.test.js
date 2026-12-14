@@ -251,4 +251,33 @@ describe("Probe", () => {
       '[HireFire] sample adapter="bull\\x85mq" strategy=jq\\ns\\u2028 queues=default\\r\\ninjected,mail\\x85er ms=1',
     )
   })
+
+  test("record and log ignore non-primitive queue names and strategy values without throwing", () => {
+    const lines = []
+    const probe = Probe.start()
+    probe.record(
+      {
+        adapter: "bullmq",
+        strategy: { toString: null },
+        queues: [
+          "default",
+          { toString: null },
+          Object.create(null),
+          null,
+          7,
+          true,
+        ],
+      },
+      1.5,
+    )
+    const op = probe.finish().ops[0]
+
+    expect(op.strategy).toBe("")
+    expect(op.queues).toEqual(["default", "7", "true"])
+
+    probe.logTo({ info: (line) => lines.push(line) })
+    expect(lines[1]).toBe(
+      '[HireFire] sample adapter="bullmq" strategy= queues=default,7,true ms=1.5',
+    )
+  })
 })
