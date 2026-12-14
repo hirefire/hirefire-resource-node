@@ -122,7 +122,7 @@ class Client {
       method: "POST",
       hostname: uri.hostname.replace(/^\[|\]$/g, ""),
       port: uri.port,
-      path: uri.pathname + uri.search,
+      path: uri.pathname,
       headers: { "User-Agent": USER_AGENT, ...headers },
       signal: controller.signal,
       agent: this._agentFor(transport),
@@ -235,8 +235,7 @@ class Client {
   }
 
   _baseUrl() {
-    const raw = Env.get("HIREFIRE_DATA_URL")
-    const url = raw === null ? DEFAULT_URL : raw.replace(/\/+$/, "")
+    const url = Env.get("HIREFIRE_DATA_URL") ?? DEFAULT_URL
     const uri = URL.canParse(url) ? new URL(url) : null
     if (!uri || !["http:", "https:"].includes(uri.protocol) || !uri.hostname) {
       throw new RequestError(
@@ -246,7 +245,7 @@ class Client {
     if (uri.protocol === "http:" && !LOCAL_HOSTS.includes(uri.hostname)) {
       this._configuration._warnPlainHttpDataUrlOnce(uri.hostname)
     }
-    return url
+    return uri.origin + uri.pathname.replace(/\/+$/, "")
   }
 }
 

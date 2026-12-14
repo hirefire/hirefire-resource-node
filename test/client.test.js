@@ -214,6 +214,26 @@ describe("Client", () => {
       "https://proxy.example.com",
       "/hf/metrics/ingest",
     ],
+    [
+      "https://example.com/v1?foo=bar",
+      "https://example.com",
+      "/v1/metrics/ingest",
+    ],
+    [
+      "https://example.com/v1/?foo=bar",
+      "https://example.com",
+      "/v1/metrics/ingest",
+    ],
+    [
+      "https://example.com/v1#frag",
+      "https://example.com",
+      "/v1/metrics/ingest",
+    ],
+    [
+      "https://user:pass@example.com/v1",
+      "https://example.com",
+      "/v1/metrics/ingest",
+    ],
   ])("custom data url %j sends to %s%s", async (url, origin, path) => {
     process.env.HIREFIRE_DATA_URL = url
     const scope = nock(origin).post(path).reply(200)
@@ -223,8 +243,21 @@ describe("Client", () => {
     expect(scope.isDone()).toBe(true)
   })
 
+  test("base url drops userinfo, query, and fragment while keeping scheme, host, port, and path", () => {
+    for (const [raw, expected] of [
+      ["https://example.com/v1?foo=bar", "https://example.com/v1"],
+      ["https://example.com/v1/?foo=bar", "https://example.com/v1"],
+      ["https://example.com/v1#frag", "https://example.com/v1"],
+      ["https://user:pass@example.com/v1", "https://example.com/v1"],
+      ["http://[::1]:8080/v1?x=1#y", "http://[::1]:8080/v1"],
+    ]) {
+      process.env.HIREFIRE_DATA_URL = raw
+      expect(client._baseUrl()).toBe(expected)
+    }
+  })
+
   test("a data url with an IPv6 address connects to the address without its brackets", async () => {
-    process.env.HIREFIRE_DATA_URL = "http://[::1]:9999"
+    process.env.HIREFIRE_DATA_URL = "http://[::1]:8080/v1?x=1#y"
     const request = jest.spyOn(http, "request").mockImplementation(() => {
       throw new Error("no connection in this test")
     })
@@ -235,7 +268,8 @@ describe("Client", () => {
 
     expect(request.mock.calls[0][0]).toMatchObject({
       hostname: "::1",
-      port: "9999",
+      port: "8080",
+      path: "/v1/metrics/ingest",
     })
   })
 
