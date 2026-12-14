@@ -9,10 +9,15 @@ function build(data, { liveness, since, until, trace }, omitted) {
   let watermark = null
 
   if (liveness) {
-    const claimed = claim(data[liveness]?.[RQT], since, until)
+    const now = Math.floor(Date.now() / 1000)
+    const claimed = claim(data[liveness]?.[RQT], since, until, now)
     series.set(liveness, { [RQT]: claimed })
     const seconds = Object.keys(claimed).map(Number)
-    if (seconds.length > 0) watermark = Math.max(...seconds)
+    if (seconds.length > 0) {
+      const latest = Math.max(...seconds)
+      watermark =
+        since == null ? latest : Math.max(latest, Math.min(since, now))
+    }
   }
 
   for (const [name, strategies] of Object.entries(data)) {
@@ -45,8 +50,7 @@ function withoutTrace(entries) {
   return [first, ...entries.slice(1)]
 }
 
-function claim(buckets, since, until = null) {
-  const now = Math.floor(Date.now() / 1000)
+function claim(buckets, since, until, now) {
   const last = until == null ? now : Math.min(until, now)
   const next = since == null ? last : since + 1
   const from = Math.min(Math.max(next, now - RQT_BACKFILL_LIMIT), now)

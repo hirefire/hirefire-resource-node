@@ -120,6 +120,20 @@ describe("Payload", () => {
     })
   })
 
+  test("an older buffered second does not pull the watermark back below the last second sent", () => {
+    freezeTime(1010)
+
+    const { entries, watermark } = build(
+      { web: { rqt: { 1004: rqt(5, 1) } } },
+      { liveness: "web", since: 1005, until: 1005 },
+    )
+
+    expect(entries).toEqual([
+      { name: "web", metrics: { rqt: { 1004: [5, 1] } } },
+    ])
+    expect(watermark).toBe(1005)
+  })
+
   test("a last second the app was heard that is ahead of the clock claims up to the current second", () => {
     freezeTime(1000)
 
