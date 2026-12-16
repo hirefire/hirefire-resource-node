@@ -44,6 +44,16 @@ const Plan = {
       adapter.libraryLoaded(),
     )
   },
+
+  missingDrivers() {
+    return Object.entries(this.ADAPTERS)
+      .map(([name, adapter]) => [
+        name,
+        adapter.packages[0],
+        adapter.missingDrivers(),
+      ])
+      .filter(([, , missing]) => missing.length > 0)
+  },
 }
 
 module.exports = Plan

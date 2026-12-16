@@ -25,6 +25,13 @@ class Adapter {
     return this.packages.filter((name) => !installed(name))
   }
 
+  missingDrivers() {
+    if (this.libraryLoaded()) return []
+    const [library] = this.packages
+    const missing = this.missingPackages()
+    return missing.includes(library) ? [] : missing
+  }
+
   supports(strategy) {
     return this.strategies.includes(strategy)
   }

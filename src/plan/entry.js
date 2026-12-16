@@ -102,11 +102,8 @@ class Entry {
   _adapterProblem() {
     if (!this._adapter) return "unknown_adapter"
     if (!this._adapter.libraryLoaded()) {
-      this._missing = this._adapter.missingPackages()
-      const [library] = this._adapter.packages
-      return this._missing.includes(library) || this._missing.length === 0
-        ? "unloaded_adapter"
-        : "missing_package"
+      this._missing = this._adapter.missingDrivers()
+      return this._missing.length > 0 ? "missing_package" : "unloaded_adapter"
     }
     if (!this._adapter.supports(this.strategy)) return "unsupported_strategy"
 

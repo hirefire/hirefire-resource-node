@@ -1,6 +1,7 @@
-const { freezeTime, capture } = require("../support")
+const { freezeTime, capture, planAdapter } = require("../support")
 const nock = require("nock")
 const HireFire = require("../../src")
+const Plan = require("../../src/plan")
 const Session = require("../../src/dispatcher/session")
 const Host = require("../../src/host")
 const Thread = require("../../src/dispatcher/thread")
@@ -478,5 +479,42 @@ describe("Session", () => {
       config()._httpActive = true
       expect(heldSeconds(session)).toBe(0)
     })
+  })
+
+  test("warns once when a job library is installed without its driver and does not join the lease race", () => {
+    for (const key of Object.keys(Plan.ADAPTERS)) delete Plan.ADAPTERS[key]
+    Plan.ADAPTERS.single = planAdapter(
+      {},
+      { packages: ["nock", "hirefire-no-such-driver"] },
+    )
+    Plan.ADAPTERS.pair = planAdapter(
+      {},
+      { packages: ["jest", "hirefire-no-driver-a", "hirefire-no-driver-b"] },
+    )
+    Plan.ADAPTERS.absent = planAdapter(
+      {},
+      { packages: ["hirefire-no-such-lib", "hirefire-no-such-driver"] },
+    )
+
+    const session = new Session(config())
+    session._ensureLeaseLoop()
+    session._ensureLeaseLoop()
+    new Session(config())._ensureLeaseLoop()
+
+    expect(session._leaseLoop).toBeNull()
+    expect(lines.filter(([level]) => level === "warn")).toEqual([
+      [
+        "warn",
+        '[HireFire] "nock" is installed, but HireFire reads its queues through ' +
+          '"hirefire-no-such-driver", which this process cannot load. ' +
+          'Add it to the app to sample "nock" queues.',
+      ],
+      [
+        "warn",
+        '[HireFire] "jest" is installed, but HireFire reads its queues through ' +
+          '"hirefire-no-driver-a" and "hirefire-no-driver-b", which this process cannot load. ' +
+          'Add them to the app to sample "jest" queues.',
+      ],
+    ])
   })
 })

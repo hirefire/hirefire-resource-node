@@ -38,6 +38,26 @@ describe("Plan adapter", () => {
     expect(absent.libraryLoaded()).toBe(false)
   })
 
+  test("missingDrivers lists missing driver packages only when the job library is installed", () => {
+    expect(adapter({ packages: [] }).missingDrivers()).toEqual([])
+    expect(adapter({ packages: ["jest", "nock"] }).missingDrivers()).toEqual([])
+    expect(
+      adapter({
+        packages: ["hirefire-no-such-package", "jest"],
+      }).missingDrivers(),
+    ).toEqual([])
+    expect(
+      adapter({
+        packages: ["jest", "hirefire-no-such-package"],
+      }).missingDrivers(),
+    ).toEqual(["hirefire-no-such-package"])
+    expect(
+      adapter({
+        packages: ["jest", "hirefire-no-such-package", "hirefire-nor-this"],
+      }).missingDrivers(),
+    ).toEqual(["hirefire-no-such-package", "hirefire-nor-this"])
+  })
+
   test("supports tells the strategies of the adapter", () => {
     const sizeOnly = adapter()
     const both = adapter({ strategies: ["jql", "jqs"] })

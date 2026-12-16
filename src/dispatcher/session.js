@@ -8,6 +8,7 @@ const Loop = require("./loop")
 const Sender = require("./sender")
 const Thread = require("./thread")
 const safeLog = require("../log")
+const { quote } = safeLog
 
 class Session {
   static SAMPLE_ROUND_LIMIT = 60
@@ -23,6 +24,7 @@ class Session {
     this._leaseLoop = null
     this._sampleLoop = null
     this._roundStartedAt = null
+    this._driversChecked = false
     this._leaseFailures = new FailureLog("Lease request", configuration)
     this._sampler = new Sampler(configuration)
   }
@@ -144,9 +146,29 @@ class Session {
   }
 
   _ensureLeaseLoop() {
+    this._warnMissingDrivers()
     if (this._leaseLoop || !this._enterRace()) return
 
     this._leaseLoop = this._runLeaseLoop()
+  }
+
+  _warnMissingDrivers() {
+    if (this._driversChecked) return
+    this._driversChecked = true
+
+    for (const [name, library, missing] of Plan.missingDrivers()) {
+      const packages = missing.map(quote).join(" and ")
+      const pronoun = missing.length > 1 ? "them" : "it"
+      this._configuration.once.log(
+        "warn",
+        "missing_driver",
+        () =>
+          `[HireFire] ${quote(library)} is installed, but HireFire reads its ` +
+          `queues through ${packages}, which this process cannot load. ` +
+          `Add ${pronoun} to the app to sample ${quote(library)} queues.`,
+        name,
+      )
+    }
   }
 
   _ensureSampleLoop() {

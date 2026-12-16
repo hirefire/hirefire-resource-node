@@ -113,4 +113,22 @@ describe("Plan", () => {
     replaceAdapters({ a: planAdapter({}, absent), b: planAdapter({}) })
     expect(Plan.anyLibraryLoaded()).toBe(true)
   })
+
+  test("missingDrivers lists each adapter whose library is installed without its driver", () => {
+    replaceAdapters({
+      ready: planAdapter({}, { packages: ["jest", "nock"] }),
+      uninstalled: planAdapter(
+        {},
+        { packages: ["hirefire-no-such-package", "nock"] },
+      ),
+      pg_boss: planAdapter(
+        {},
+        { packages: ["jest", "hirefire-no-such-driver"] },
+      ),
+    })
+
+    expect(Plan.missingDrivers()).toEqual([
+      ["pg_boss", "jest", ["hirefire-no-such-driver"]],
+    ])
+  })
 })
