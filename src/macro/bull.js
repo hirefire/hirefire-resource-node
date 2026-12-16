@@ -1,8 +1,17 @@
 const { JobQueueLatencyUnsupportedError } = require("../errors")
 const { sample, activity } = require("./helpers/sample_redis")
+const { quote } = require("../log")
 const { unpack } = require("../utility")
 
-const STATES = ["wait", "paused", "active", "delayed"]
+const STATES = [
+  "wait",
+  "paused",
+  "active",
+  "delayed",
+  "id",
+  "meta-paused",
+  "stalled-check",
+]
 
 async function jobQueueLatency(...args) {
   throw new JobQueueLatencyUnsupportedError("Bull")
@@ -33,11 +42,24 @@ async function jobQueueSize(...args) {
         (skipWorking ? Number(running) : 0)
       )
     },
+    { absent },
   )
 }
 
 async function jobQueueWorking(...args) {
-  return sample(args, STATES, activity, ([[, running]]) => Number(running))
+  return sample(args, STATES, activity, ([[, running]]) => Number(running), {
+    absent,
+  })
+}
+
+function absent(queues) {
+  const which =
+    queues.length > 0 ? `named ${queues.map(quote).join(", ")} ` : ""
+  return new Error(
+    `No Bull queue ${which}is in this Redis. HireFire reads Bull ` +
+      'queues from Redis under the prefix "bull", so it cannot count ' +
+      "queues under another prefix or queues that have never had a job or worker.",
+  )
 }
 
 module.exports = {

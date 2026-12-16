@@ -69,6 +69,7 @@ describe("Bull", () => {
   })
 
   test("jobQueueSize without jobs", async () => {
+    await redis.set("bull:default:id", "1")
     const size = await jobQueueSize({ connection: redisURL })
     expectIntegerCount(size)
     expect(size).toBe(0)
@@ -104,6 +105,7 @@ describe("Bull", () => {
   })
 
   test("jobQueueSize with jobs scheduled in the past", async () => {
+    await redis.set("bull:mailer:id", "1")
     await defaultQueue.add({}, { delay: 15_000 })
     await defaultQueue.add({}, { delay: 30_000 })
     await defaultQueue.add({})
@@ -505,6 +507,7 @@ describe("Bull", () => {
   })
 
   test("jobQueueSize priority-index-only state does not inflate JQS", async () => {
+    await redis.set("bull:prio-only:id", "1")
     await redis.zadd("bull:prio-only:priority", 1, "job-p1")
     expect(await redis.zcard("bull:prio-only:priority")).toBe(1)
     expect(await redis.llen("bull:prio-only:wait")).toBe(0)
@@ -620,7 +623,93 @@ describe("Bull", () => {
     ).rejects.toThrow()
   })
 
+  test("a sample of a Redis without a Bull queue fails and says why", async () => {
+    await redis.flushdb()
+    const why = new RegExp(
+      "^No Bull queue is in this Redis\\. HireFire reads Bull queues " +
+        'from Redis under the prefix "bull", so it cannot count queues ' +
+        "under another prefix or queues that have never had a job or worker\\.$",
+    )
+
+    await expect(jobQueueSize({ connection: redisURL })).rejects.toThrow(why)
+    await expect(jobQueueWorking({ connection: redisURL })).rejects.toThrow(why)
+  })
+
+  test("a sample of queues that are not in this Redis fails and names them", async () => {
+    await expect(
+      jobQueueSize("critical", { connection: redisURL }),
+    ).rejects.toThrow(/^No Bull queue named "critical" is in this Redis\. /)
+    await expect(
+      jobQueueWorking("critical", "urgent", { connection: redisURL }),
+    ).rejects.toThrow(
+      /^No Bull queue named "critical", "urgent" is in this Redis\. /,
+    )
+  })
+
+  test("a sample counts its queues that are in Redis beside one that is not", async () => {
+    await defaultQueue.add({})
+    await running(redis, "default", "a1")
+
+    expect(
+      await jobQueueSize("default", "critical", { connection: redisURL }),
+    ).toBe(2)
+    expect(
+      await jobQueueWorking("critical", "default", { connection: redisURL }),
+    ).toBe(1)
+  })
+
+  test("all-queues and named samples find a queue by its wait list when id is gone", async () => {
+    await defaultQueue.add({})
+    await redis.del("bull:default:id")
+
+    expect(await jobQueueSize({ connection: redisURL })).toBe(1)
+    expect(await jobQueueSize("default", { connection: redisURL })).toBe(1)
+  })
+
+  test("an idle queue whose completed jobs were removed still reads zero", async () => {
+    jest.useRealTimers()
+    let finished
+    const done = new Promise((resolve) => {
+      finished = resolve
+    })
+    defaultQueue.process(async () => "ok")
+    defaultQueue.on("completed", finished)
+    await defaultQueue.add({}, { removeOnComplete: true })
+    await done
+    await defaultQueue.close()
+    defaultQueue = null
+    await redis.del("bull:default:stalled-check")
+
+    expect(await jobQueueSize("default", { connection: redisURL })).toBe(0)
+    expect(await jobQueueSize({ connection: redisURL })).toBe(0)
+    expect(await jobQueueWorking("default", { connection: redisURL })).toBe(0)
+    expect(await jobQueueWorking({ connection: redisURL })).toBe(0)
+  })
+
+  test("an idle queue with a running worker and no prior jobs reads zero", async () => {
+    jest.useRealTimers()
+    defaultQueue.process(async () => "ok")
+    await until(() => redis.exists("bull:default:stalled-check"), {
+      timeout: 2000,
+    })
+
+    expect(await jobQueueSize("default", { connection: redisURL })).toBe(0)
+    expect(await jobQueueSize({ connection: redisURL })).toBe(0)
+    expect(await jobQueueWorking("default", { connection: redisURL })).toBe(0)
+    expect(await jobQueueWorking({ connection: redisURL })).toBe(0)
+  })
+
+  test("an empty paused queue reads zero", async () => {
+    await defaultQueue.pause()
+
+    expect(await jobQueueSize("default", { connection: redisURL })).toBe(0)
+    expect(await jobQueueSize({ connection: redisURL })).toBe(0)
+    expect(await jobQueueWorking("default", { connection: redisURL })).toBe(0)
+    expect(await jobQueueWorking({ connection: redisURL })).toBe(0)
+  })
+
   test("jobQueueWorking idle is zero", async () => {
+    await redis.set("bull:default:id", "1")
     const working = await jobQueueWorking({ connection: redisURL })
     expectIntegerCount(working)
     expect(working).toBe(0)
@@ -637,7 +726,6 @@ describe("Bull", () => {
     expect(working).toBe(3)
     expect(await jobQueueWorking("default", { connection: redisURL })).toBe(1)
     expect(await jobQueueWorking("mailer", { connection: redisURL })).toBe(2)
-    expect(await jobQueueWorking("critical", { connection: redisURL })).toBe(0)
     expect(
       await jobQueueWorking("default", "mailer", { connection: redisURL }),
     ).toBe(3)
