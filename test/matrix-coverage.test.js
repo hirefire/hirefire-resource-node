@@ -210,7 +210,7 @@ describe("README contract", () => {
         expect(line).not.toMatch(/size only/)
       }
       if (entry.package === "pg-boss") {
-        expect(line).toMatch(/needs the `pg` package/)
+        expect(line).toMatch(/requires `pg`/)
       }
       if (NODE_RUNTIME_ONLY.has(entry.package)) {
         expect(line).toMatch(/not Edge/)
