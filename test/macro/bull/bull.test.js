@@ -752,4 +752,62 @@ describe("Bull", () => {
     expect(Object.values(waiting.jqs)[0]).toBe(1)
     expect(Object.values(waiting.wrk)[0]).toBe(2)
   })
+
+  test("custom prefix reads queues under that prefix via option and HIREFIRE_BULL_PREFIX", async () => {
+    const customQueue = new Queue("jobs", redisURL, { prefix: "myapp" })
+    try {
+      await defaultQueue.add({})
+      await customQueue.add({})
+      await redis.lpush("myapp:jobs:active", "r1")
+      await redis.set("myapp:jobs:r1:lock", "1")
+
+      expect(
+        await jobQueueSize("jobs", { connection: redisURL, prefix: "myapp" }),
+      ).toBe(2)
+      expect(
+        await jobQueueSize("jobs", {
+          connection: redisURL,
+          prefix: "myapp",
+          skipWorking: true,
+        }),
+      ).toBe(1)
+      expect(
+        await jobQueueSize({ connection: redisURL, prefix: "myapp" }),
+      ).toBe(2)
+      expect(
+        await jobQueueWorking({ connection: redisURL, prefix: "myapp" }),
+      ).toBe(1)
+
+      await withEnv({ HIREFIRE_BULL_PREFIX: "myapp" }, async () => {
+        expect(await jobQueueSize("jobs", { connection: redisURL })).toBe(2)
+        expect(await jobQueueWorking("jobs", { connection: redisURL })).toBe(1)
+        expect(
+          await jobQueueSize("default", {
+            connection: redisURL,
+            prefix: "bull",
+          }),
+        ).toBe(1)
+      })
+
+      const planned = await planSample({
+        adapter: "bull",
+        queues: ["jobs"],
+        options: { skip_working: true },
+        env: {
+          HIREFIRE_BULL_URL: redisURL,
+          HIREFIRE_BULL_PREFIX: "myapp",
+        },
+      })
+      expect(Object.values(planned.jqs)[0]).toBe(1)
+      expect(Object.values(planned.wrk)[0]).toBe(1)
+
+      await expect(
+        jobQueueSize("missing", { connection: redisURL, prefix: "myapp" }),
+      ).rejects.toThrow(
+        /^No Bull queue named "missing" is in this Redis\. HireFire reads Bull queues from Redis under the prefix "myapp",/,
+      )
+    } finally {
+      await customQueue.close()
+    }
+  })
 })

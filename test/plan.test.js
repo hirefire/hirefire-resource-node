@@ -16,11 +16,21 @@ describe("Plan", () => {
     )
 
     expect(table).toEqual({
-      bull: [["bull", "ioredis"], ["jqs"], { connection: "HIREFIRE_BULL_URL" }],
+      bull: [
+        ["bull", "ioredis"],
+        ["jqs"],
+        {
+          connection: "HIREFIRE_BULL_URL",
+          prefix: "HIREFIRE_BULL_PREFIX",
+        },
+      ],
       bullmq: [
         ["bullmq", "ioredis"],
         ["jqs"],
-        { connection: "HIREFIRE_BULLMQ_URL" },
+        {
+          connection: "HIREFIRE_BULLMQ_URL",
+          prefix: "HIREFIRE_BULLMQ_PREFIX",
+        },
       ],
       pg_boss: [
         ["pg-boss", "pg"],

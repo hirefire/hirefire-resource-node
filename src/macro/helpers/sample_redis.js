@@ -5,6 +5,7 @@ const { load } = require("../../optional")
 const sampleRound = require("../../sample_round")
 const { unpack, normalizeQueues } = require("../../utility")
 
+const DEFAULT_PREFIX = "bull"
 const WALK_PAGE = 1000
 const WALK_BUDGET = 2
 const SAMPLE_REDIS_OPTIONS = {
@@ -25,9 +26,16 @@ for _, id in ipairs(active) do
 end
 return {#active, running}`
 
-async function sample(args, states, commands, count, { absent } = {}) {
+async function sample(
+  args,
+  states,
+  commands,
+  count,
+  { absent, prefixEnv } = {},
+) {
   const { queues: given, options } = unpack(args)
   const named = normalizeQueues(given, { allowEmpty: true })
+  const prefix = resolvePrefix(options.prefix, prefixEnv)
   const redis = connect(options)
   let refused = null
   redis.on("error", (error) => {
@@ -35,9 +43,10 @@ async function sample(args, states, commands, count, { absent } = {}) {
   })
 
   try {
-    const queues = named.length > 0 ? named : await discover(redis, states)
+    const queues =
+      named.length > 0 ? named : await discover(redis, states, prefix)
     if (queues.length === 0) {
-      if (absent) throw absent(named)
+      if (absent) throw absent(named, prefix)
       return 0
     }
 
@@ -45,9 +54,9 @@ async function sample(args, states, commands, count, { absent } = {}) {
     const pipeline = redis.pipeline()
     for (const queue of queues) {
       if (checkAbsent) {
-        pipeline.exists(...states.map((state) => `bull:${queue}:${state}`))
+        pipeline.exists(...states.map((state) => `${prefix}:${queue}:${state}`))
       }
-      commands(pipeline, `bull:${queue}:`)
+      commands(pipeline, `${prefix}:${queue}:`)
     }
 
     const replies = (await pipeline.exec()).map(reply)
@@ -59,7 +68,7 @@ async function sample(args, states, commands, count, { absent } = {}) {
       if (checkAbsent) found = Number(own.shift()) > 0 || found
       total += Math.max(0, count(own))
     })
-    if (!found) throw absent(named)
+    if (!found) throw absent(named, prefix)
     return total
   } catch (error) {
     throw withReason(error, refused)
@@ -118,14 +127,28 @@ function herokuTls(url) {
     : {}
 }
 
-function discover(redis, states) {
+function resolvePrefix(value, envName) {
+  return (
+    Env.clean(value) ?? (envName ? Env.get(envName) : null) ?? DEFAULT_PREFIX
+  )
+}
+
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+}
+
+function escapeGlob(value) {
+  return value.replace(/[\\*?[\]]/g, "\\$&")
+}
+
+function discover(redis, states, prefix) {
   const round = sampleRound.getStore()
-  if (!round) return walk(redis, states)
+  if (!round) return walk(redis, states, prefix)
 
   const { host, port, path, db } = redis.options
-  const key = JSON.stringify([states, host, port, path, db])
+  const key = JSON.stringify([prefix, states, host, port, path, db])
   if (!round.has(key)) {
-    const pending = walk(redis, states).catch((error) => {
+    const pending = walk(redis, states, prefix).catch((error) => {
       if (!(error instanceof SampleIncompleteError)) round.delete(key)
       throw error
     })
@@ -134,8 +157,11 @@ function discover(redis, states) {
   return round.get(key)
 }
 
-async function walk(redis, states) {
-  const queue = new RegExp(`^bull:(.*):(${states.join("|")})$`)
+async function walk(redis, states, prefix) {
+  const queue = new RegExp(
+    `^${escapeRegex(prefix)}:(.*):(${states.join("|")})$`,
+  )
+  const pattern = `${escapeGlob(prefix)}:*`
   const names = new Set()
   const deadline = performance.now() + WALK_BUDGET * 1000
   let cursor = "0"
@@ -152,7 +178,7 @@ async function walk(redis, states) {
     const [next, keys] = await redis.scan(
       cursor,
       "MATCH",
-      "bull:*",
+      pattern,
       "COUNT",
       WALK_PAGE,
     )

@@ -7,7 +7,10 @@ const Plan = {
       macro: () => require("./macro/bull"),
       packages: ["bull", "ioredis"],
       strategies: [JQS],
-      environment: { connection: "HIREFIRE_BULL_URL" },
+      environment: {
+        connection: "HIREFIRE_BULL_URL",
+        prefix: "HIREFIRE_BULL_PREFIX",
+      },
       source: (options) =>
         require("./macro/helpers/sample_redis").source(options),
     }),
@@ -15,7 +18,10 @@ const Plan = {
       macro: () => require("./macro/bullmq"),
       packages: ["bullmq", "ioredis"],
       strategies: [JQS],
-      environment: { connection: "HIREFIRE_BULLMQ_URL" },
+      environment: {
+        connection: "HIREFIRE_BULLMQ_URL",
+        prefix: "HIREFIRE_BULLMQ_PREFIX",
+      },
       source: (options) =>
         require("./macro/helpers/sample_redis").source(options),
     }),

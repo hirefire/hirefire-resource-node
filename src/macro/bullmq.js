@@ -36,22 +36,25 @@ async function jobQueueSize(...args) {
         (marker(lastWait) ? 1 : 0)
       )
     },
-    { absent },
+    { absent, prefixEnv: "HIREFIRE_BULLMQ_PREFIX" },
   )
 }
 
 async function jobQueueWorking(...args) {
   return sample(args, STATES, activity, ([[, running]]) => Number(running), {
     absent,
+    prefixEnv: "HIREFIRE_BULLMQ_PREFIX",
   })
 }
 
-function absent(queues) {
+function absent(queues, prefix) {
   const which =
     queues.length > 0 ? `named ${queues.map(quote).join(", ")} ` : ""
   return new Error(
     `No BullMQ queue ${which}is in this Redis. HireFire reads BullMQ ` +
-      'queues from Redis under the prefix "bull", so it cannot count the ' +
+      `queues from Redis under the prefix ${quote(
+        prefix,
+      )}, so it cannot count the ` +
       "queues of BullMQ's PostgreSQL backend or those of another prefix.",
   )
 }

@@ -45,6 +45,6 @@ const wrappedNext: nextMiddleware.NextMiddleware = nextMiddleware.withHireFire(
 )
 void wrappedNext
 const queues = ["default", "mailer"]
-void bull.jobQueueSize(queues, { skipWorking: true })
-void bullmq.jobQueueSize(queues, { skipWorking: true })
+void bull.jobQueueSize(queues, { prefix: "myapp", skipWorking: true })
+void bullmq.jobQueueSize(queues, { prefix: "myapp", skipWorking: true })
 void pgBoss.jobQueueSize(queues, { skipWorking: true })

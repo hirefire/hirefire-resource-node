@@ -759,4 +759,69 @@ describe("BullMQ", () => {
     expect(Object.values(waiting.jqs)[0]).toBe(1)
     expect(Object.values(waiting.wrk)[0]).toBe(2)
   })
+
+  test("custom prefix reads queues under that prefix via option and HIREFIRE_BULLMQ_PREFIX", async () => {
+    const customQueue = new Queue("jobs", {
+      connection: queueConnection(),
+      prefix: "{myapp}",
+    })
+    try {
+      await until(() => redis.exists("{myapp}:jobs:meta"), { timeout: 2000 })
+      await defaultQueue.add("defaultJob", {})
+      await customQueue.add("customJob", {})
+      await redis.lpush("{myapp}:jobs:active", "r1")
+      await redis.set("{myapp}:jobs:r1:lock", "1")
+
+      expect(
+        await jobQueueSize("jobs", { connection: redisURL, prefix: "{myapp}" }),
+      ).toBe(2)
+      expect(
+        await jobQueueSize("jobs", {
+          connection: redisURL,
+          prefix: "{myapp}",
+          skipWorking: true,
+        }),
+      ).toBe(1)
+      expect(
+        await jobQueueSize({ connection: redisURL, prefix: "{myapp}" }),
+      ).toBe(2)
+      expect(
+        await jobQueueWorking({ connection: redisURL, prefix: "{myapp}" }),
+      ).toBe(1)
+
+      await withEnv({ HIREFIRE_BULLMQ_PREFIX: "{myapp}" }, async () => {
+        expect(await jobQueueSize("jobs", { connection: redisURL })).toBe(2)
+        expect(await jobQueueWorking("jobs", { connection: redisURL })).toBe(1)
+        expect(
+          await jobQueueSize("default", {
+            connection: redisURL,
+            prefix: "bull",
+          }),
+        ).toBe(1)
+      })
+
+      const planned = await planSample({
+        adapter: "bullmq",
+        queues: ["jobs"],
+        options: { skip_working: true },
+        env: {
+          HIREFIRE_BULLMQ_URL: redisURL,
+          HIREFIRE_BULLMQ_PREFIX: "{myapp}",
+        },
+      })
+      expect(Object.values(planned.jqs)[0]).toBe(1)
+      expect(Object.values(planned.wrk)[0]).toBe(1)
+
+      await expect(
+        jobQueueSize("missing", { connection: redisURL, prefix: "{myapp}" }),
+      ).rejects.toThrow(
+        /^No BullMQ queue named "missing" is in this Redis\. HireFire reads BullMQ queues from Redis under the prefix "\{myapp\}",/,
+      )
+    } finally {
+      await customQueue.close()
+      if (typeof customQueue.disconnect === "function") {
+        await customQueue.disconnect()
+      }
+    }
+  })
 })

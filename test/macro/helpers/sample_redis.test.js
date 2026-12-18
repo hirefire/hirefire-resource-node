@@ -804,6 +804,27 @@ describe("the Redis sample helper", () => {
       expect(clients[1].scan).toHaveBeenCalledTimes(1)
     })
 
+    test("another prefix is walked apart", async () => {
+      pages = [
+        ["0", ["bull:a:wait"]],
+        ["0", ["myapp:b:wait"]],
+      ]
+
+      await round(async () => {
+        await waiting([{ connection: URL }])
+        await waiting([{ connection: URL, prefix: "myapp" }])
+      })
+
+      expect(clients[0].scan.mock.calls).toEqual([
+        ["0", "MATCH", "bull:*", "COUNT", 1000],
+      ])
+      expect(clients[1].scan.mock.calls).toEqual([
+        ["0", "MATCH", "myapp:*", "COUNT", 1000],
+      ])
+      expect(clients[0].commands).toEqual([["llen", "bull:a:wait"]])
+      expect(clients[1].commands).toEqual([["llen", "myapp:b:wait"]])
+    })
+
     test("a transient failed walk is evicted so later samples in the round retry", async () => {
       IORedis.mockImplementationOnce(() => {
         const made = client()
@@ -871,6 +892,81 @@ describe("the Redis sample helper", () => {
       expect(clients.map((made) => made.scan.mock.calls.length)).toEqual([
         1, 1, 1, 1,
       ])
+    })
+  })
+
+  describe("custom prefix", () => {
+    function waitingWithPrefix(args, extra = {}) {
+      return sample(
+        args,
+        ["wait"],
+        (pipeline, key) => pipeline.llen(`${key}wait`),
+        ([wait]) => Number(wait),
+        extra,
+      )
+    }
+
+    test("uses explicit prefix, else prefixEnv, else bull, trimming whitespace", async () => {
+      await withEnv({ HIREFIRE_TEST_PREFIX: "  envapp  " }, async () => {
+        await waitingWithPrefix(["default", { connection: URL }], {
+          prefixEnv: "HIREFIRE_TEST_PREFIX",
+        })
+        await waitingWithPrefix(
+          ["default", { connection: URL, prefix: "  custom  " }],
+          { prefixEnv: "HIREFIRE_TEST_PREFIX" },
+        )
+        await waitingWithPrefix(
+          ["default", { connection: URL, prefix: "   " }],
+          { prefixEnv: "HIREFIRE_TEST_PREFIX" },
+        )
+      })
+      await withEnv({ HIREFIRE_TEST_PREFIX: "   " }, async () => {
+        await waitingWithPrefix(["default", { connection: URL }], {
+          prefixEnv: "HIREFIRE_TEST_PREFIX",
+        })
+      })
+
+      expect(clients.map((made) => made.commands)).toEqual([
+        [["llen", "envapp:default:wait"]],
+        [["llen", "custom:default:wait"]],
+        [["llen", "envapp:default:wait"]],
+        [["llen", "bull:default:wait"]],
+      ])
+    })
+
+    test("escapes glob and regex metacharacters in custom prefixes during walks", async () => {
+      const prefix = "{app}[1]*?.+"
+      pages = [
+        [
+          "0",
+          [
+            "{app}[1]*?.+:default:wait",
+            "{app}1xxX+:wrong:wait",
+            "bull:other:wait",
+          ],
+        ],
+      ]
+
+      await waitingWithPrefix([{ connection: URL, prefix }])
+
+      expect(clients[0].scan.mock.calls).toEqual([
+        ["0", "MATCH", "{app}\\[1\\]\\*\\?.+:*", "COUNT", 1000],
+      ])
+      expect(clients[0].commands).toEqual([
+        ["llen", "{app}[1]*?.+:default:wait"],
+      ])
+    })
+
+    test("passes the resolved prefix to the absent handler", async () => {
+      const absent = jest.fn(
+        (queues, prefix) =>
+          new Error(`missing ${queues.join(",")} @ ${prefix}`),
+      )
+
+      await expect(
+        waitingWithPrefix([{ connection: URL, prefix: "myapp" }], { absent }),
+      ).rejects.toThrow("missing  @ myapp")
+      expect(absent).toHaveBeenCalledWith([], "myapp")
     })
   })
 })

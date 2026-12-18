@@ -119,12 +119,18 @@ expectType<Promise<number>>(
 expectType<Promise<number>>(
   bullmq.jobQueueSize("default", {
     connection: "redis://localhost:6379/0",
+    prefix: "myapp",
     skipWorking: true,
   }),
 )
 expectError(bullmq.jobQueueSize("default", { skipWorking: "true" }))
+expectError(bullmq.jobQueueSize("default", { prefix: 123 }))
 expectType<Promise<number>>(bullmq.jobQueueWorking())
 expectType<Promise<number>>(bullmq.jobQueueWorking("default"))
+expectType<Promise<number>>(
+  bullmq.jobQueueWorking("default", { prefix: "myapp" }),
+)
+expectError(bullmq.jobQueueWorking("default", { prefix: 123 }))
 expectError(bullmq.jobQueueWorking("default", { skipWorking: true }))
 expectType<Promise<never>>(bullmq.jobQueueLatency())
 expectType<Promise<never>>(bullmq.jobQueueLatency("default"))
@@ -153,11 +159,17 @@ expectType<Promise<number>>(bull.jobQueueSize("default", { skipWorking: true }))
 expectType<Promise<number>>(
   bull.jobQueueSize("default", {
     connection: "redis://localhost:6379/0",
+    prefix: "myapp",
     skipWorking: true,
   }),
 )
 expectError(bull.jobQueueSize("default", { skipWorking: "true" }))
+expectError(bull.jobQueueSize("default", { prefix: 123 }))
 expectType<Promise<number>>(bull.jobQueueWorking("default"))
+expectType<Promise<number>>(
+  bull.jobQueueWorking("default", { prefix: "myapp" }),
+)
+expectError(bull.jobQueueWorking("default", { prefix: 123 }))
 expectError(bull.jobQueueWorking("default", { skipWorking: true }))
 expectType<Promise<never>>(bull.jobQueueLatency())
 expectType<Promise<never>>(bull.jobQueueLatency("default"))

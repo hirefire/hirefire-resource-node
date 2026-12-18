@@ -2,6 +2,7 @@ type QueueArg = string | readonly string[]
 export type BullOptions = {
   connection?: string | object
   connectionOptions?: object
+  prefix?: string
 }
 export type BullSizeOptions = BullOptions & {
   skipWorking?: boolean
