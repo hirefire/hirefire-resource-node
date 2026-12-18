@@ -13,7 +13,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Automatic Request Queue Time and CPU Activity collection without `config.dyno("web")`, plus `HIREFIRE_SERVICE_NAME` to override the detected process name.
 - Worker-thread metric dispatch so Request Queue Time and CPU keep reporting while requests block the event loop, with `HIREFIRE_DISPATCH_THREAD=false` or `config.dispatchThread = false` to send from the event loop instead.
 - `HireFire.boot()` and `HireFire.reset()`, plus `config.token` to set the token in code (1.x read only `HIREFIRE_TOKEN`).
-- Classic Bull (`hirefire-resource/macro/bull`) and pg-boss 10 to 12 (`hirefire-resource/macro/pg-boss` and `hirefire-resource/macro/pg_boss`) adapters, `jobQueueWorking`, `skipWorking: true` on `jobQueueSize`, and custom Redis `prefix` on BullMQ and Bull, plus `HIREFIRE_BULLMQ_URL`, `HIREFIRE_BULLMQ_PREFIX`, `HIREFIRE_BULL_URL`, `HIREFIRE_BULL_PREFIX`, `HIREFIRE_PG_BOSS_URL`, and `HIREFIRE_PG_BOSS_SCHEMA`.
+- Classic Bull (`hirefire-resource/macro/bull`) and pg-boss 10 to 12 (`hirefire-resource/macro/pg-boss` and `hirefire-resource/macro/pg_boss`) adapters.
+- `jobQueueWorking` and `skipWorking: true` on `jobQueueSize` across BullMQ, Bull, and pg-boss, plus custom Redis `prefix` on BullMQ and Bull.
+- `HIREFIRE_BULLMQ_URL`, `HIREFIRE_BULLMQ_PREFIX`, `HIREFIRE_BULL_URL`, `HIREFIRE_BULL_PREFIX`, `HIREFIRE_PG_BOSS_URL`, and `HIREFIRE_PG_BOSS_SCHEMA` for worker sampling.
 - Support for Node.js 22, 24, and 26, Express 5, Fastify 5, Koa 3, Nest 11 and 12, Next.js 15.5+ and 16, BullMQ 5 and 6 on Redis, and `BigInt` return values from `config.dyno` samplers.
 - TypeScript declarations (`.d.ts`) and public subpath exports (`hirefire-resource/configuration`, `hirefire-resource/errors`, `hirefire-resource/macro/bull`, `hirefire-resource/macro/pg-boss`, and `hirefire-resource/macro/pg_boss`).
 
@@ -41,7 +43,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- The Fastify plugin works without installing `fastify-plugin`, and duplicate middleware instances measure each request once.
+- The Fastify plugin works without installing `fastify-plugin`.
+- Duplicate middleware instances measure each request once.
 - HTTP requests to HireFire time out within 5 seconds even when DNS never resolves.
 - BullMQ `jobQueueSize` includes prioritized jobs, uses Redis `SCAN` instead of `KEYS` when sampling all queues, sets 5-second Redis connect and command timeouts, and honors a passed `ioredis` client `connection`.
 - Whitespace-only Redis URL environment variables are treated as unset, and surrounding whitespace is trimmed.
