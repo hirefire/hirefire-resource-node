@@ -19,6 +19,36 @@ describe("safeLog", () => {
     expect(() => safeLog(logger, "error", "boom")).not.toThrow()
   })
 
+  test("swallows a rejecting logger", async () => {
+    const unhandled = []
+    const onUnhandled = (error) => unhandled.push(error)
+    process.on("unhandledRejection", onUnhandled)
+    try {
+      const logger = {
+        async info() {
+          throw new Error("async logger failed")
+        },
+        warn() {
+          return Promise.reject(new Error("warn logger failed"))
+        },
+        error() {
+          return {
+            then(_resolve, reject) {
+              reject(new Error("thenable logger failed"))
+            },
+          }
+        },
+      }
+      expect(() => safeLog(logger, "info", "first")).not.toThrow()
+      expect(() => safeLog(logger, "warn", "second")).not.toThrow()
+      expect(() => safeLog(logger, "error", "third")).not.toThrow()
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(unhandled).toEqual([])
+    } finally {
+      process.off("unhandledRejection", onUnhandled)
+    }
+  })
+
   test("skips a logger that does not respond to the level", () => {
     expect(() => safeLog({}, "error", "boom")).not.toThrow()
   })

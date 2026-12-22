@@ -98,7 +98,13 @@ function verbose() {
 
 function safeLog(logger, level, message) {
   try {
-    logger?.[level]?.(message)
+    const result = logger?.[level]?.(message)
+    if (result != null && typeof result.then === "function") {
+      result.then(
+        () => {},
+        () => {},
+      )
+    }
   } catch {}
 }
 
