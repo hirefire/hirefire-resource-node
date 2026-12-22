@@ -214,16 +214,18 @@ describe("MetricsBuffer", () => {
       buffer.sample(name, "jqs", 4)
       buffer.repopulate(name, "rqt", { 100: { sum: 20, count: 2 } })
     }
-    buffer.absorb({
-      __proto__: { jqs: { 99: 7 } },
-      constructor: { rqt: { 100: { sum: 5, count: 1 } } },
-    })
+    buffer.absorb(
+      JSON.parse(
+        '{"__proto__":{"jqs":{"99":7}},"constructor":{"rqt":{"100":{"sum":5,"count":1}}}}',
+      ),
+    )
 
     const data = buffer.flush()
     expect(Object.getPrototypeOf(data)).toBeNull()
     expect(Object.prototype.rqt).toBeUndefined()
     expect(Object.prototype.jqs).toBeUndefined()
     expect(data["__proto__"].rqt[100]).toEqual({ sum: 30, count: 3 })
+    expect(data["__proto__"].jqs[99]).toBe(7)
     expect(data["__proto__"].jqs[100]).toBe(4)
     expect(data.constructor.rqt[100]).toEqual({ sum: 35, count: 4 })
     expect(data.toString.jqs[100]).toBe(4)
