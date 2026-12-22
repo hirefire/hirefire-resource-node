@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Breaking: Metrics are sent over HTTPS to `data.hirefire.io` from every web and worker process that collects them (1.x sent request queue time to `logdrain.hirefire.io` and answered inbound polls). Apps with restricted outbound traffic must allow `data.hirefire.io`.
 - Breaking: `HireFire.configure` callbacks must be synchronous, and `config.dyno` samplers run on a timer in one process at a time (including workers), must return a non-negative number, `BigInt`, or plain numeric string, and allow only one sampler per case-insensitive dyno name (duplicates throw `DuplicateDynoError`).
+- Breaking: Request queue times above 60 seconds are clamped to 60 seconds instead of passing through uncapped.
 - Breaking: `bull`, `bullmq`, `ioredis`, `next`, `pg`, and `pg-boss` are declared as optional peer dependencies (`bull >=4`, `bullmq >=4`, `ioredis >=4`, `next >=15.5`, `pg >=8`, `pg-boss >=10`). BullMQ and Bull samples use the app's `ioredis` package.
 - Breaking: Next.js support starts at 15.5 on the Node.js middleware runtime (not Edge).
 - Breaking: Requests to HireFire always verify TLS certificates even when `NODE_TLS_REJECT_UNAUTHORIZED=0` is set (custom-CA proxies must trust the CA via `NODE_EXTRA_CA_CERTS`).
