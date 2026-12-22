@@ -794,6 +794,54 @@ describe("the Redis sample helper", () => {
       expect(clients[1].scan).toHaveBeenCalledTimes(1)
     })
 
+    test("different sentinel groups or sentinel lists are walked apart", async () => {
+      const sentinelsA = [{ host: "s1", port: 26379 }]
+      const sentinelsB = [{ host: "s2", port: 26379 }]
+
+      await round(async () => {
+        await waiting([{ connection: { sentinels: sentinelsA, name: "a" } }])
+        await waiting([{ connection: { sentinels: sentinelsA, name: "b" } }])
+        await waiting([{ connection: { sentinels: sentinelsB, name: "a" } }])
+      })
+
+      expect(clients[0].scan).toHaveBeenCalledTimes(1)
+      expect(clients[1].scan).toHaveBeenCalledTimes(1)
+      expect(clients[2].scan).toHaveBeenCalledTimes(1)
+    })
+
+    test("the same sentinel group shares a walk regardless of entry or key order", async () => {
+      pages = [["0", ["bull:default:wait"]]]
+
+      await round(async () => {
+        await waiting([
+          {
+            connection: {
+              sentinels: [
+                { host: "s1", port: 26379 },
+                { host: "s2", port: 26379 },
+              ],
+              name: "a",
+            },
+          },
+        ])
+        await waiting([
+          {
+            connection: {
+              sentinels: [
+                { port: 26379, host: "s2" },
+                { port: 26379, host: "s1" },
+              ],
+              name: "a",
+            },
+          },
+        ])
+      })
+
+      expect(clients[0].scan).toHaveBeenCalledTimes(1)
+      expect(clients[1].scan).not.toHaveBeenCalled()
+      expect(clients[1].commands).toEqual([["llen", "bull:default:wait"]])
+    })
+
     test("other states are walked apart", async () => {
       await round(async () => {
         await waiting([{ connection: URL }], ["wait", "priority"])

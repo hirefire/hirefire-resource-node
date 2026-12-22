@@ -145,8 +145,17 @@ function discover(redis, states, prefix) {
   const round = sampleRound.getStore()
   if (!round) return walk(redis, states, prefix)
 
-  const { host, port, path, db } = redis.options
-  const key = JSON.stringify([prefix, states, host, port, path, db])
+  const { host, port, path, db, sentinels, name } = redis.options
+  const key = JSON.stringify([
+    prefix,
+    states,
+    host,
+    port,
+    path,
+    db,
+    sentinelKey(sentinels),
+    name,
+  ])
   if (!round.has(key)) {
     const pending = walk(redis, states, prefix).catch((error) => {
       if (!(error instanceof SampleIncompleteError)) round.delete(key)
@@ -155,6 +164,21 @@ function discover(redis, states, prefix) {
     round.set(key, pending)
   }
   return round.get(key)
+}
+
+function sentinelKey(sentinels) {
+  if (!Array.isArray(sentinels)) return sentinels
+
+  return sentinels
+    .map((entry) =>
+      entry && typeof entry === "object" && !Array.isArray(entry)
+        ? Object.keys(entry)
+            .sort()
+            .map((field) => [field, entry[field]])
+        : entry,
+    )
+    .map((entry) => JSON.stringify(entry))
+    .sort()
 }
 
 async function walk(redis, states, prefix) {
