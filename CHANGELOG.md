@@ -13,9 +13,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Automatic Request Queue Time and CPU Activity collection without `config.dyno("web")`, plus `HIREFIRE_SERVICE_NAME` to override the detected process name.
 - Worker-thread metric dispatch so Request Queue Time and CPU keep reporting while requests block the event loop, with `HIREFIRE_DISPATCH_THREAD=false` or `config.dispatchThread = false` to send from the event loop instead.
 - `HireFire.boot()` and `HireFire.reset()`, plus `config.token` to set the token in code (1.x read only `HIREFIRE_TOKEN`).
-- Classic Bull (`hirefire-resource/macro/bull`) and pg-boss 10 to 12 (`hirefire-resource/macro/pg-boss` and `hirefire-resource/macro/pg_boss`) adapters.
+- Classic Bull (`hirefire-resource/macro/bull`) and pg-boss 10 to 12 (`hirefire-resource/macro/pg-boss` and `hirefire-resource/macro/pg_boss`) adapters. On Heroku, Bull skips TLS certificate verification for `rediss://` URLs unless `connectionOptions.tls` is set, and pg-boss skips SSL certificate verification unless `connectionOptions.ssl`, `PGSSLMODE`, or a URL `ssl*` parameter is set.
 - `jobQueueWorking` and `skipWorking: true` on `jobQueueSize` across BullMQ, Bull, and pg-boss, plus custom Redis `prefix` on BullMQ and Bull.
-- `HIREFIRE_BULLMQ_URL`, `HIREFIRE_BULLMQ_PREFIX`, `HIREFIRE_BULL_URL`, `HIREFIRE_BULL_PREFIX`, `HIREFIRE_PG_BOSS_URL`, and `HIREFIRE_PG_BOSS_SCHEMA` for worker sampling.
+- Environment variables for worker sampling: `HIREFIRE_BULLMQ_URL` and `HIREFIRE_BULL_URL` (UI-configured samples only), plus `HIREFIRE_BULLMQ_PREFIX`, `HIREFIRE_BULL_PREFIX`, `HIREFIRE_PG_BOSS_URL`, and `HIREFIRE_PG_BOSS_SCHEMA` (both UI-configured and direct macro calls).
 - Support for Node.js 22, 24, and 26, Express 5, Fastify 5, Koa 3, Nest 11 and 12, Next.js 15.5+ and 16, BullMQ 5 and 6 on Redis, and `BigInt` return values from `config.dyno` samplers.
 - TypeScript declarations (`.d.ts`) and public subpath exports (`hirefire-resource/configuration`, `hirefire-resource/errors`, `hirefire-resource/macro/bull`, `hirefire-resource/macro/pg-boss`, and `hirefire-resource/macro/pg_boss`).
 
@@ -27,7 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Breaking: Next.js support starts at 15.5 on the Node.js middleware runtime (not Edge).
 - Breaking: Requests to HireFire always verify TLS certificates even when `NODE_TLS_REJECT_UNAUTHORIZED=0` is set (custom-CA proxies must trust the CA via `NODE_EXTRA_CA_CERTS`).
 - Breaking: BullMQ `jobQueueSize` excludes waiting jobs in paused queues while keeping running jobs, rejects when no matching queue exists in Redis (1.x returned `0`), and rejects with `SampleIncompleteError` if listing all queues exceeds 2 seconds.
-- On Heroku, BullMQ, Bull, and pg-boss connect over TLS/SSL without certificate verification unless overridden (`connectionOptions.tls`, `connectionOptions.ssl`, `PGSSLMODE`, or URL parameters).
+- On Heroku, BullMQ skips TLS certificate verification for `rediss://` URLs unless `connectionOptions.tls` is set.
 - Validation errors use `MissingSamplerError`, `DuplicateDynoError`, and `TypeError` for invalid process names or samplers (replacing 1.x `MissingDynoFnError` and `InvalidDynoNameError`).
 
 ### Deprecated
@@ -39,7 +39,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Polling endpoints `GET /hirefire/:token/info` and `GET /hirefire`.
 - Support for Node.js 16 to 19 (`engines.node` is now `>=20`).
 - Runtime dependency `async-mutex` (zero runtime dependencies).
-- Internal configuration properties that 1.x left accessible (`config.web` and `config.workers`).
 
 ### Fixed
 
