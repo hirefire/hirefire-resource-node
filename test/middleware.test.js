@@ -56,12 +56,7 @@ describe("middleware", () => {
     test("swallows throwing header extraction", () => {
       process.env.HIREFIRE_TOKEN = "SOME_TOKEN"
       process.env.DYNO = "web.1"
-      const throwing = {
-        toString() {
-          throw new Error("header boom")
-        },
-      }
-      expect(() => processRequestQueueTime(throwing)).not.toThrow()
+      const lines = capture()
       expect(() =>
         processRequestQueueTime(
           () => {
@@ -70,6 +65,9 @@ describe("middleware", () => {
           () => "1700000000000",
         ),
       ).not.toThrow()
+      expect(lines).toEqual([
+        ["error", "[HireFire] Middleware error: Error: getter boom"],
+      ])
     })
 
     test("does not start dispatcher without token", () => {
