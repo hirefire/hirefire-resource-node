@@ -11,15 +11,12 @@ export type PgBossOptions = {
 export type PgBossSizeOptions = PgBossOptions & {
   skipWorking?: boolean | undefined
 }
-export function jobQueueLatency(...queues: QueueArg[]): Promise<number>
 export function jobQueueLatency(
-  ...queuesAndOptions: (QueueArg | PgBossOptions)[]
+  ...args: QueueArg[] | [...queues: QueueArg[], options: PgBossOptions]
 ): Promise<number>
-export function jobQueueSize(...queues: QueueArg[]): Promise<number>
 export function jobQueueSize(
-  ...queuesAndOptions: (QueueArg | PgBossSizeOptions)[]
+  ...args: QueueArg[] | [...queues: QueueArg[], options: PgBossSizeOptions]
 ): Promise<number>
-export function jobQueueWorking(...queues: QueueArg[]): Promise<number>
 export function jobQueueWorking(
-  ...queuesAndOptions: (QueueArg | PgBossOptions)[]
+  ...args: QueueArg[] | [...queues: QueueArg[], options: PgBossOptions]
 ): Promise<number>

@@ -133,6 +133,12 @@ expectError(bullmq.jobQueueSize("default", { prefix: 123 }))
 expectType<Promise<number>>(
   bullmq.jobQueueSize("default", { connection: unset, prefix: unset }),
 )
+expectError(bullmq.jobQueueSize({ prefix: "myapp" }, "default"))
+expectError(
+  bullmq.jobQueueSize("default", { prefix: "myapp" }, { skipWorking: true }),
+)
+expectError(bullmq.jobQueueWorking({ prefix: "myapp" }, "default"))
+expectError(bullmq.jobQueueLatency({ prefix: "myapp" }, "default"))
 expectType<Promise<number>>(bullmq.jobQueueWorking())
 expectType<Promise<number>>(bullmq.jobQueueWorking("default"))
 expectType<Promise<number>>(
@@ -176,6 +182,12 @@ expectError(bull.jobQueueSize("default", { prefix: 123 }))
 expectType<Promise<number>>(
   bull.jobQueueSize("default", { connection: unset, prefix: unset }),
 )
+expectError(bull.jobQueueSize({ prefix: "myapp" }, "default"))
+expectError(
+  bull.jobQueueSize("default", { prefix: "myapp" }, { skipWorking: true }),
+)
+expectError(bull.jobQueueWorking({ prefix: "myapp" }, "default"))
+expectError(bull.jobQueueLatency({ prefix: "myapp" }, "default"))
 expectType<Promise<number>>(bull.jobQueueWorking("default"))
 expectType<Promise<number>>(
   bull.jobQueueWorking("default", { prefix: "myapp" }),
@@ -215,6 +227,12 @@ expectError(pgBoss.jobQueueSize("default", { skipWorking: "true" }))
 expectType<Promise<number>>(
   pgBoss.jobQueueSize("default", { connection: unset, schema: unset }),
 )
+expectError(pgBoss.jobQueueSize({ schema: "jobs" }, "default"))
+expectError(
+  pgBoss.jobQueueSize("default", { schema: "jobs" }, { skipWorking: true }),
+)
+expectError(pgBoss.jobQueueWorking({ schema: "jobs" }, "default"))
+expectError(pgBoss.jobQueueLatency({ schema: "jobs" }, "default"))
 expectType<Promise<number>>(pgBoss.jobQueueLatency("default"))
 expectError(pgBoss.jobQueueLatency("default", { skipWorking: true }))
 expectType<Promise<number>>(pgBoss.jobQueueWorking("default"))
