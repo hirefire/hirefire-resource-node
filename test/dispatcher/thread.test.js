@@ -428,6 +428,23 @@ describe("Thread", () => {
       })
     })
 
+    test("hands over a request at once right after a job queue sample", () => {
+      const sec = freezeDate()
+      const buffer = HireFire.configuration.buffer
+      const worker = fakeWorker()
+      thread = threadOn(worker)
+
+      buffer.sample("worker", "jqs", 5)
+      buffer.sample("web", RQT, 12_000)
+
+      expect(worker.posted.slice(1).map((message) => message.data)).toEqual([
+        {
+          worker: { jqs: { [sec]: 5 } },
+          web: { [RQT]: { [sec]: { sum: 12_000, count: 1 } } },
+        },
+      ])
+    })
+
     test("tells its thread whether the process measures request queue time", () => {
       process.env.DYNO = "web.1"
       const web = fakeWorker()
@@ -455,18 +472,16 @@ describe("Thread", () => {
 
     test("hands over what the buffer holds on a report and on a flush", () => {
       const sec = freezeDate()
-      jest.spyOn(performance, "now").mockReturnValue(1000)
       const buffer = HireFire.configuration.buffer
       const worker = fakeWorker()
       thread = threadOn(worker)
-      buffer.sample("worker", "jqs", 1)
 
       buffer.sample("worker", "jqs", 2)
       thread.report()
       buffer.sample("worker", "jqs", 3)
       thread.flush()
 
-      expect(worker.posted.slice(2).map((message) => message.data)).toEqual([
+      expect(worker.posted.slice(1).map((message) => message.data)).toEqual([
         { worker: { jqs: { [sec]: 2 } } },
         { worker: { jqs: { [sec]: 3 } } },
       ])
@@ -563,13 +578,13 @@ describe("Thread", () => {
       const buffer = HireFire.configuration.buffer
       const old = threadOn(fakeWorker())
       thread = threadOn(fakeWorker())
-      const hook = buffer.onSample
+      const hook = buffer.onRequest
 
       await old.close()
 
-      expect(buffer.onSample).toBe(hook)
+      expect(buffer.onRequest).toBe(hook)
       await thread.close()
-      expect(buffer.onSample).toBeNull()
+      expect(buffer.onRequest).toBeNull()
     })
 
     test("close is idempotent and swallows termination rejections", async () => {
@@ -801,10 +816,11 @@ describe("Thread", () => {
       const thread = threadOn(worker, () => failed++)
 
       buffer.sample("worker", "jqs", 5)
+      thread.tick()
 
       expect(failed).toBe(1)
       expect(worker.terminated).toBe(1)
-      expect(buffer.onSample).toBeNull()
+      expect(buffer.onRequest).toBeNull()
       expect(buffer.flush().worker.jqs).toEqual({ [sec]: 5 })
       thread.tick()
       expect(failed).toBe(1)
@@ -884,17 +900,17 @@ describe("Thread", () => {
       expect(Object.values(metrics(requests[0], "worker").jqs)).toEqual([7])
     })
 
-    test("stop without flush detaches buffer.onSample immediately", async () => {
+    test("stop without flush detaches buffer.onRequest immediately", async () => {
       process.env.DYNO = "web.1"
       const worker = fakeWorker()
       jest.spyOn(worker_threads, "Worker").mockImplementation(() => worker)
 
       HireFire.configuration.dispatcher.start()
-      expect(HireFire.configuration.buffer.onSample).not.toBeNull()
+      expect(HireFire.configuration.buffer.onRequest).not.toBeNull()
 
       await HireFire.configuration.dispatcher.stop({ flush: false })
 
-      expect(HireFire.configuration.buffer.onSample).toBeNull()
+      expect(HireFire.configuration.buffer.onRequest).toBeNull()
       expect(worker.terminated).toBe(1)
 
       HireFire.configuration.buffer.sample("worker", "jqs", 9)

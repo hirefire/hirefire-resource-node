@@ -99,12 +99,13 @@ describe("MetricsBuffer", () => {
     })
   })
 
-  test("a sample calls the hook, and a value that is not taken does not", () => {
+  test("a request calls the hook, and another sample or a value that is not taken does not", () => {
     const hook = jest.fn()
-    buffer.onSample = hook
+    buffer.onRequest = hook
 
     buffer.sample("web", "rqt", 10)
     buffer.sample("web", "rqt", NaN)
+    buffer.sample("worker", "jqs", 5)
     buffer.absorb({ worker: { jqs: { 100: 5 } } })
 
     expect(hook).toHaveBeenCalledTimes(1)

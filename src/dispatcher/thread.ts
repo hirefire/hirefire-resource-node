@@ -17,7 +17,7 @@ export class Thread {
   private readonly _tracing: () => boolean
   private readonly _failed: () => void
   private readonly _worker: Worker
-  private _sampleShippedAt: number
+  private _requestShippedAt: number
   private _stopped: (() => void) | null
   private _closed: Promise<void> | null
   private _gone: boolean
@@ -117,7 +117,7 @@ export class Thread {
     this._tracing = tracing
     this._failed = failed
     this._worker = worker
-    this._sampleShippedAt = -Infinity
+    this._requestShippedAt = -Infinity
     this._stopped = null
     this._closed = null
     this._gone = false
@@ -125,14 +125,14 @@ export class Thread {
     worker.on("error", (error) => this._fail(formatError(error)))
     worker.on("exit", (code) => this._fail(`it exited with code ${code}`))
     worker.unref()
-    this._hook = () => this._sampled()
-    configuration.buffer.onSample = this._hook
+    this._hook = () => this._requested()
+    configuration.buffer.onRequest = this._hook
     if (hold <= 0) this.tick()
   }
 
   halt(): void {
     const buffer = this._configuration.buffer
-    if (buffer.onSample === this._hook) buffer.onSample = null
+    if (buffer.onRequest === this._hook) buffer.onRequest = null
   }
 
   report(): void {
@@ -206,11 +206,11 @@ export class Thread {
     ))
   }
 
-  private _sampled(): void {
+  private _requested(): void {
     const now = performance.now()
-    if (now - this._sampleShippedAt < Thread.SHIP_INTERVAL) return
+    if (now - this._requestShippedAt < Thread.SHIP_INTERVAL) return
 
-    this._sampleShippedAt = now
+    this._requestShippedAt = now
     this.tick()
   }
 
@@ -243,7 +243,7 @@ export class Thread {
   private _release(): void {
     this._gone = true
     const buffer = this._configuration.buffer
-    if (buffer.onSample === this._hook) buffer.onSample = null
+    if (buffer.onRequest === this._hook) buffer.onRequest = null
   }
 
   private _fail(reason: string): void {
