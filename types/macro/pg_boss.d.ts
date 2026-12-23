@@ -20,3 +20,4 @@ export function jobQueueSize(
 export function jobQueueWorking(
   ...args: QueueArg[] | [...queues: QueueArg[], options: PgBossOptions]
 ): Promise<number>
+export {}

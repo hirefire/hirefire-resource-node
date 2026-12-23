@@ -21,6 +21,14 @@ const INTERNAL = {
     "samplesRequests",
   ],
 }
+const TYPE_NAMES = {
+  "./configuration": ["Logger"],
+  "./middleware/next": ["NextMiddleware"],
+  "./macro/bull": ["BullOptions", "BullSizeOptions"],
+  "./macro/bullmq": ["BullMQOptions", "BullMQSizeOptions"],
+  "./macro/pg-boss": ["PgBossOptions", "PgBossSizeOptions", "Queryable"],
+  "./macro/pg_boss": ["PgBossOptions", "PgBossSizeOptions", "Queryable"],
+}
 
 function walkDts(dir) {
   const out = []
@@ -127,15 +135,23 @@ function isExportEquals(sf) {
   )
 }
 
-function dtsNamedValueExports(sf) {
+function dtsExports(sf, isWanted) {
   const moduleSymbol = checker.getSymbolAtLocation(sf)
   if (!moduleSymbol) return []
   return checker
     .getExportsOfModule(moduleSymbol)
     .filter((symbol) => symbol.getName() !== "prototype")
-    .filter((symbol) => isValueSymbol(checker, symbol))
+    .filter(isWanted)
     .map((symbol) => symbol.getName())
     .sort()
+}
+
+function dtsNamedValueExports(sf) {
+  return dtsExports(sf, (symbol) => isValueSymbol(checker, symbol))
+}
+
+function dtsNamedTypeExports(sf) {
+  return dtsExports(sf, (symbol) => !isValueSymbol(checker, symbol))
 }
 
 function exportEqualsExpression(sf) {
@@ -218,6 +234,15 @@ describe("published declaration export names", () => {
         expect(jsNamedExports(mod)).toEqual([])
         expect(dtsNamedValueExports(sf)).toEqual([])
       }
+    },
+  )
+
+  test.each(publishedModules())(
+    "$subpath exports the type names an integrator uses and no other",
+    ({ subpath, types }) => {
+      expect(dtsNamedTypeExports(sourceFile(types))).toEqual(
+        TYPE_NAMES[subpath] ?? [],
+      )
     },
   )
 
