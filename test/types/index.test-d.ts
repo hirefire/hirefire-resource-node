@@ -14,6 +14,7 @@ import errors = require("../../types/errors")
 declare const unset: string | undefined
 declare const thenable: PromiseLike<number>
 
+expectType<Configuration.Client>(HireFire)
 expectError((HireFire.configuration = new Configuration()))
 
 const configuration = HireFire.configuration

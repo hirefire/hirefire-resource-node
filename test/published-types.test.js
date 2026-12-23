@@ -22,7 +22,7 @@ const INTERNAL = {
   ],
 }
 const TYPE_NAMES = {
-  "./configuration": ["Logger"],
+  "./configuration": ["Client", "Logger"],
   "./middleware/next": ["NextMiddleware"],
   "./macro/bull": ["BullOptions", "BullSizeOptions"],
   "./macro/bullmq": ["BullMQOptions", "BullMQSizeOptions"],
@@ -102,6 +102,9 @@ function propertyName(symbol) {
 }
 
 function isValueSymbol(checker, symbol) {
+  if (symbol.declarations?.some(ts.isTypeOnlyImportOrExportDeclaration)) {
+    return false
+  }
   let resolved = symbol
   if (symbol.flags & ts.SymbolFlags.Alias) {
     try {
@@ -294,6 +297,7 @@ describe("a project that installs the package", () => {
       file,
       `
         import HireFire from "hirefire-resource"
+        import type { Client } from "hirefire-resource/configuration"
         import { jobQueueSize as bullSize } from "hirefire-resource/macro/bull"
         import { jobQueueSize as bullmqSize } from "hirefire-resource/macro/bullmq"
         import { jobQueueLatency } from "hirefire-resource/macro/pg-boss"
@@ -305,6 +309,11 @@ describe("a project that installs the package", () => {
           config.dyno("bullmq", () => bullmqSize("a", { connection: url }))
           config.dyno("pg_boss", () => jobQueueLatency("a", { connection: url }))
         })
+        export const client = HireFire
+        export const named: Client = HireFire
+        export class Service {
+          readonly client = HireFire
+        }
       `,
     )
   })

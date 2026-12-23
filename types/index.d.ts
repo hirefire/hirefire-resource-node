@@ -1,3 +1,3 @@
-import HireFire = require("./hirefire")
-declare const _exports: HireFire
-export = _exports
+import Client = require("./hirefire")
+declare const HireFire: Client
+export = HireFire

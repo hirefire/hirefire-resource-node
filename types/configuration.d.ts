@@ -17,9 +17,10 @@ declare class Configuration {
   ): void
 }
 declare namespace Configuration {
-  export { MissingSamplerError, DuplicateDynoError, Logger }
+  export { MissingSamplerError, DuplicateDynoError, Logger, type Client }
 }
 import { MissingSamplerError, DuplicateDynoError } from "./errors"
+import Client = require("./hirefire")
 type Logger = {
   error?: ((message: string) => void) | undefined
   warn?: ((message: string) => void) | undefined
