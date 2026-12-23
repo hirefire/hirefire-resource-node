@@ -164,6 +164,7 @@
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
+    "@types/node": "^20.19.43",
     "ioredis": "^5.4.1",
     "istanbul-lib-coverage": "^3.2.2",
     "jest": "^29.3.1",
