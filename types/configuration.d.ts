@@ -17,7 +17,7 @@ declare namespace Configuration {
 }
 import { MissingSamplerError, DuplicateDynoError } from "./errors"
 type Logger = {
-  error?: (message: string) => void
-  warn?: (message: string) => void
-  info?: (message: string) => void
+  error?: ((message: string) => void) | undefined
+  warn?: ((message: string) => void) | undefined
+  info?: ((message: string) => void) | undefined
 }

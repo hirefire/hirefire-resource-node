@@ -1,11 +1,11 @@
 type QueueArg = string | readonly string[]
 export type BullMQOptions = {
-  connection?: string | object
-  connectionOptions?: object
-  prefix?: string
+  connection?: string | object | undefined
+  connectionOptions?: object | undefined
+  prefix?: string | undefined
 }
 export type BullMQSizeOptions = BullMQOptions & {
-  skipWorking?: boolean
+  skipWorking?: boolean | undefined
 }
 export function jobQueueLatency(...queues: QueueArg[]): Promise<never>
 export function jobQueueLatency(

@@ -107,7 +107,10 @@
     "access": "public"
   },
   "tsd": {
-    "directory": "test/types"
+    "directory": "test/types",
+    "compilerOptions": {
+      "exactOptionalPropertyTypes": true
+    }
   },
   "scripts": {
     "test": "bin/matrix",

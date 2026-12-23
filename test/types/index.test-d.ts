@@ -11,6 +11,8 @@ import bull = require("../../types/macro/bull")
 import pgBoss = require("../../types/macro/pg_boss")
 import errors = require("../../types/errors")
 
+declare const unset: string | undefined
+
 const configuration = HireFire.configuration
 
 expectType<string | null>(configuration.token)
@@ -22,6 +24,9 @@ configuration.dispatchThread = false
 configuration.dispatchThread = null
 configuration.dispatchThread = undefined
 expectError((configuration.dispatchThread = "false"))
+configuration.logger = { error: () => {}, warn: undefined, info: undefined }
+configuration.logger = null
+expectError((configuration.logger = { log: () => {} }))
 
 expectType<typeof configuration>(
   HireFire.configure((config) => {
@@ -125,6 +130,9 @@ expectType<Promise<number>>(
 )
 expectError(bullmq.jobQueueSize("default", { skipWorking: "true" }))
 expectError(bullmq.jobQueueSize("default", { prefix: 123 }))
+expectType<Promise<number>>(
+  bullmq.jobQueueSize("default", { connection: unset, prefix: unset }),
+)
 expectType<Promise<number>>(bullmq.jobQueueWorking())
 expectType<Promise<number>>(bullmq.jobQueueWorking("default"))
 expectType<Promise<number>>(
@@ -165,6 +173,9 @@ expectType<Promise<number>>(
 )
 expectError(bull.jobQueueSize("default", { skipWorking: "true" }))
 expectError(bull.jobQueueSize("default", { prefix: 123 }))
+expectType<Promise<number>>(
+  bull.jobQueueSize("default", { connection: unset, prefix: unset }),
+)
 expectType<Promise<number>>(bull.jobQueueWorking("default"))
 expectType<Promise<number>>(
   bull.jobQueueWorking("default", { prefix: "myapp" }),
@@ -201,6 +212,9 @@ expectType<Promise<number>>(
   }),
 )
 expectError(pgBoss.jobQueueSize("default", { skipWorking: "true" }))
+expectType<Promise<number>>(
+  pgBoss.jobQueueSize("default", { connection: unset, schema: unset }),
+)
 expectType<Promise<number>>(pgBoss.jobQueueLatency("default"))
 expectError(pgBoss.jobQueueLatency("default", { skipWorking: true }))
 expectType<Promise<number>>(pgBoss.jobQueueWorking("default"))

@@ -3,13 +3,13 @@ export type Queryable = {
   query: (...args: any[]) => any
 }
 export type PgBossOptions = {
-  connection?: string | Queryable
-  connectionOptions?: object
-  schema?: string
-  pool?: Queryable
+  connection?: string | Queryable | undefined
+  connectionOptions?: object | undefined
+  schema?: string | undefined
+  pool?: Queryable | undefined
 }
 export type PgBossSizeOptions = PgBossOptions & {
-  skipWorking?: boolean
+  skipWorking?: boolean | undefined
 }
 export function jobQueueLatency(...queues: QueueArg[]): Promise<number>
 export function jobQueueLatency(
