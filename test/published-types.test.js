@@ -63,10 +63,7 @@ function moduleKind(mod) {
   }
   if (mod && typeof mod === "object") {
     const proto = Object.getPrototypeOf(mod)
-    if (proto && proto !== Object.prototype && proto.constructor !== Object) {
-      return "instance"
-    }
-    return "named"
+    return proto && Object.getPrototypeOf(proto) ? "instance" : "named"
   }
   return "other"
 }
