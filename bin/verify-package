@@ -8,9 +8,7 @@ const path = require("path")
 const root = path.resolve(__dirname, "..")
 process.chdir(root)
 
-execFileSync(path.join(root, "bin", "build"), ["--if-stale"], {
-  stdio: "inherit",
-})
+execFileSync(path.join(root, "bin", "build"), { stdio: "inherit" })
 
 const pkg = require(path.join(root, "package.json"))
 const lock = require(path.join(root, "package-lock.json"))
@@ -27,21 +25,16 @@ if (locked.length > 0) {
   fail(`package-lock.json version ${locked[0]} != ${pkg.version}`)
 }
 
-const requiredDocs = ["LICENSE", "README.md", "CHANGELOG.md"]
-const required = new Set(["dist/index.d.ts", ...requiredDocs])
-for (const entry of Object.values(pkg.exports)) {
-  if (entry && typeof entry === "object" && typeof entry.types === "string") {
-    required.add(entry.types.replace(/^\.\//, ""))
-  }
+const modules = fs
+  .readdirSync("src", { recursive: true })
+  .filter((file) => file.endsWith(".ts"))
+  .map((file) => path.join("dist", file.replace(/\.ts$/, ".js")))
+const declarations = new Set(["dist/hirefire.d.ts"])
+for (const { types } of Object.values(pkg.exports)) {
+  if (types) declarations.add(path.normalize(types))
 }
-
-for (const rel of required) {
-  if (requiredDocs.includes(rel)) continue
-  const full = path.join(root, rel)
-  if (!fs.existsSync(full) || fs.statSync(full).size === 0) {
-    fail(`${rel} missing or empty`)
-  }
-}
+const documents = ["CHANGELOG.md", "LICENSE", "README.md", "package.json"]
+const expected = new Set([...modules, ...declarations, ...documents])
 
 const raw = execSync("npm pack --dry-run --json --ignore-scripts", {
   encoding: "utf8",
@@ -62,58 +55,20 @@ const expectedTarball = `${pkg.name}-${pkg.version}.tgz`
 if (packed.filename !== expectedTarball) {
   fail(`packed filename ${packed.filename} != ${expectedTarball}`)
 }
-const files = (packed.files || []).map((file) =>
-  typeof file === "string" ? file : file.path,
-)
-const fileSet = new Set(files)
 
-const forbidden = files.filter((file) => {
-  const rel = String(file).replace(/^\.\//, "")
-  return (
-    rel === "AGENTS.md" ||
-    rel === ".env" ||
-    rel.startsWith("test/") ||
-    rel.includes("/test/") ||
-    rel.startsWith("node_modules/") ||
-    rel.includes("/node_modules/") ||
-    rel.endsWith(".tgz")
-  )
-})
-if (forbidden.length) {
-  fail(`packed tarball has forbidden path(s):\n${forbidden.join("\n")}`)
+const sizes = new Map(packed.files.map((file) => [file.path, file.size]))
+const missing = [...expected].filter((file) => !sizes.get(file))
+if (missing.length > 0) {
+  fail(`packed tarball has missing or empty path(s):\n${missing.join("\n")}`)
 }
-
-const unexpected = files.filter(
-  (file) =>
-    !/^(dist\/.+\.(js|d\.ts)|README\.md|CHANGELOG\.md|LICENSE|package\.json)$/.test(
-      String(file).replace(/^\.\//, ""),
-    ),
-)
-if (unexpected.length) {
+const unexpected = [...sizes.keys()].filter((file) => !expected.has(file))
+if (unexpected.length > 0) {
   fail(`packed tarball has unexpected path(s):\n${unexpected.join("\n")}`)
 }
 
-const missing = [...required].filter(
-  (rel) => !fileSet.has(rel) && !fileSet.has(`./${rel}`),
-)
-if (missing.length) {
-  const packedHint = files.filter(
-    (file) =>
-      String(file).endsWith(".d.ts") ||
-      requiredDocs.includes(String(file).replace(/^\.\//, "")),
-  )
-  fail(
-    `packed tarball missing required files:\n${missing.join(
-      "\n",
-    )}\npacked hint:\n${packedHint.join("\n")}`,
-  )
-}
-
 console.log(
-  "pack ok:",
-  required.size - requiredDocs.length,
-  "declaration paths plus",
-  requiredDocs.join(", "),
+  `pack ok: ${modules.length} modules, ${declarations.size} declarations,`,
+  documents.join(", "),
 )
 
 execSync("npx --no-install attw --pack .", { stdio: "inherit" })
