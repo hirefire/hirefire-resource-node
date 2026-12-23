@@ -12,12 +12,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Automatic sampling for worker libraries configured in the HireFire UI without requiring a `config.dyno` sampler.
 - Automatic Request Queue Time and CPU Activity collection without `config.dyno("web")` (CPU Activity is a new metric), plus `HIREFIRE_SERVICE_NAME` to override the detected process name.
 - `HireFire.boot()` and `HireFire.reset()`, plus `config.token` to set the token in code (1.x read only `HIREFIRE_TOKEN`).
-- Worker-thread metric dispatch so Request Queue Time and CPU keep reporting while requests block the event loop, with `HIREFIRE_DISPATCH_THREAD=false` or `config.dispatchThread = false` to send from the event loop instead.
-- Classic Bull (`hirefire-resource/macro/bull`) and pg-boss 10 to 12 (`hirefire-resource/macro/pg-boss` and `hirefire-resource/macro/pg_boss`) adapters. On Heroku, Bull skips TLS certificate verification for `rediss://` URLs unless `connectionOptions.tls` is set, and pg-boss skips SSL certificate verification unless `connectionOptions.ssl`, `PGSSLMODE`, or a URL `ssl*` parameter is set.
+- Classic Bull (`hirefire-resource/macro/bull`) and pg-boss 10 to 12 (`hirefire-resource/macro/pg-boss` and `hirefire-resource/macro/pg_boss`) adapters. On Heroku, Bull skips TLS certificate verification for `rediss://` URLs unless `connectionOptions.tls` or `connection.tls` is set, and pg-boss skips SSL certificate verification unless `connectionOptions.ssl`, `PGSSLMODE`, or a URL `ssl*` parameter is set.
 - `jobQueueWorking` and `skipWorking: true` on `jobQueueSize` across BullMQ, Bull, and pg-boss, plus custom Redis `prefix` on BullMQ and Bull.
 - Environment variables for worker sampling: `HIREFIRE_BULLMQ_URL` and `HIREFIRE_BULL_URL` (UI-configured samples only), plus `HIREFIRE_BULLMQ_PREFIX`, `HIREFIRE_BULL_PREFIX`, `HIREFIRE_PG_BOSS_URL`, and `HIREFIRE_PG_BOSS_SCHEMA` (both UI-configured and direct macro calls).
 - Official support for Node.js 22, 24, and 26, Express 5, Fastify 5, Koa 3, Nest 11 and 12, and BullMQ 5 and 6 on Redis.
 - TypeScript declarations (`.d.ts`) and public subpath exports (`hirefire-resource/configuration`, `hirefire-resource/errors`, `hirefire-resource/macro/bull`, `hirefire-resource/macro/pg-boss`, and `hirefire-resource/macro/pg_boss`).
+- Worker-thread metric dispatch so Request Queue Time and CPU keep reporting while requests block the event loop, with `HIREFIRE_DISPATCH_THREAD=false` or `config.dispatchThread = false` to send from the event loop instead.
 
 ### Changed
 
@@ -28,9 +28,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Breaking: Request queue times above 60 seconds are clamped to 60 seconds instead of passing through uncapped.
 - Breaking: Request Queue Time is an average instead of a 95th percentile. Each process sends the average and count of its requests per second (1.x sent the queue time of every request), and HireFire scales on the average of the last 10 seconds. Most apps read lower values, so thresholds may need to be lowered.
 - Breaking: Blank queue names (such as `""` or `null`) are ignored. When only blank names are given, BullMQ `jobQueueSize` samples every queue (1.x returned `0`).
-- Breaking: BullMQ `jobQueueSize` counts only running jobs while a queue is paused (1.x also counted due delayed jobs, and waiting jobs on BullMQ 6), rejects when none of the named queues exist in Redis (1.x returned `0`), and rejects with `SampleIncompleteError` when listing all queues takes longer than 2 seconds.
+- Breaking: BullMQ `jobQueueSize` counts only running jobs while a queue is paused (1.x also counted due delayed jobs, and waiting jobs on BullMQ 6), rejects when Redis holds no BullMQ queue or none of the named ones (1.x returned `0`), and rejects with `SampleIncompleteError` when listing all queues takes longer than 2 seconds.
 - Breaking: `bull >=4`, `bullmq >=4`, `ioredis >=4`, `next >=15.5`, `pg >=8`, and `pg-boss >=10` are declared as optional peer dependencies, so npm refuses to install next to an older version of one of them.
-- Breaking: Requests to HireFire always verify TLS certificates even when `NODE_TLS_REJECT_UNAUTHORIZED=0` is set (custom-CA proxies must trust the CA via `NODE_EXTRA_CA_CERTS`).
+- Breaking: Requests to HireFire connect directly even when `NODE_USE_ENV_PROXY=1` is set (1.x sent them through the proxy). Apps that reach the internet only through a proxy must allow direct connections to `data.hirefire.io`.
+- Breaking: Requests to HireFire always verify TLS certificates even when `NODE_TLS_REJECT_UNAUTHORIZED=0` is set. Apps behind TLS inspection must trust its CA with `NODE_EXTRA_CA_CERTS`.
 
 ### Deprecated
 
@@ -45,11 +46,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Duplicate middleware instances measure each request once.
-- The Fastify plugin works without installing `fastify-plugin`.
+- Web processes exit cleanly on shutdown without hanging on the dispatcher timer.
 - `config.dyno` samplers can return `BigInt` values (1.x failed to serialize them).
+- The Fastify plugin works without installing `fastify-plugin`.
 - HTTP requests to HireFire time out within 5 seconds even when DNS never resolves.
-- BullMQ `jobQueueSize` includes prioritized jobs, uses Redis `SCAN` instead of `KEYS` when sampling all queues, sets 5-second Redis connect and command timeouts, honors a `connection` that is an `ioredis` client or an object with a `url`, and connects to `rediss://` on Heroku without certificate verification unless `connectionOptions.tls` is set.
-- Whitespace-only Redis URL environment variables are treated as unset, and surrounding whitespace is trimmed.
+- BullMQ `jobQueueSize` includes prioritized jobs, uses Redis `SCAN` instead of `KEYS` when sampling all queues, sets 5-second Redis connect and command timeouts, honors a `connection` that is an `ioredis` client or an object with a `url`, and connects to `rediss://` on Heroku without certificate verification unless `connectionOptions.tls` or `connection.tls` is set.
 
 ## [1.2.0] - 2026-02-03
 
