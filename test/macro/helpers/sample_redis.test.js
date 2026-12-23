@@ -137,6 +137,40 @@ describe("the Redis sample helper", () => {
     ])
   })
 
+  test("a URL in an options object opens a client for it, with the rest as its options", async () => {
+    await waiting([
+      "default",
+      {
+        connection: { url: URL, keyPrefix: "app:", connectTimeout: 100 },
+        connectionOptions: { keyPrefix: "" },
+      },
+    ])
+
+    expect(IORedis.mock.calls[0]).toEqual([
+      URL,
+      {
+        maxRetriesPerRequest: 1,
+        connectTimeout: 100,
+        commandTimeout: 5000,
+        enableOfflineQueue: true,
+        retryStrategy: expect.any(Function),
+        keyPrefix: "",
+      },
+    ])
+  })
+
+  test("an options object whose URL is undefined opens a client from the rest", async () => {
+    await waiting([
+      "default",
+      { connection: { url: undefined, host: "10.0.0.5" } },
+    ])
+
+    const [options, ...rest] = IORedis.mock.calls[0]
+    expect(rest).toEqual([])
+    expect(options).toMatchObject({ host: "10.0.0.5", connectTimeout: 5000 })
+    expect(options).not.toHaveProperty("url")
+  })
+
   test("a client of the app is duplicated with the limits of a sample, and is not closed", async () => {
     const copies = []
     const app = {
@@ -224,11 +258,20 @@ describe("the Redis sample helper", () => {
         () => waiting(["default"]),
       )
 
+      await waiting(["default", { connection: { url: SECURE_URL } }])
+
       for (const [url, options] of IORedis.mock.calls) {
         expect(url).toBe(SECURE_URL)
         expect(options.tls).toEqual({ rejectUnauthorized: false })
       }
-      expect(IORedis).toHaveBeenCalledTimes(2)
+      expect(IORedis).toHaveBeenCalledTimes(3)
+    })
+
+    test("the TLS options beside a URL in an options object are used as given", async () => {
+      const tls = { ca: "certificate" }
+      await waiting(["default", { connection: { url: SECURE_URL, tls } }])
+
+      expect(IORedis.mock.calls[0][1].tls).toBe(tls)
     })
 
     test.each([[{}], [{ rejectUnauthorized: true }], [{ ca: "certificate" }]])(

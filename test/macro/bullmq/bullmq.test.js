@@ -534,14 +534,12 @@ describe("BullMQ", () => {
           OPENREDIS_URL: undefined,
         },
         async () => {
-          const count = await jobQueueSize("default", {
-            connection: {
-              host: url.hostname,
-              port: Number(url.port || 6379),
-              db: 1,
-            },
-          })
-          expect(count).toBe(1)
+          for (const connection of [
+            { host: url.hostname, port: Number(url.port || 6379), db: 1 },
+            { url: altRedisURL, maxRetriesPerRequest: null },
+          ]) {
+            expect(await jobQueueSize("default", { connection })).toBe(1)
+          }
         },
       )
     } finally {

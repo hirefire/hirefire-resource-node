@@ -48,7 +48,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The Fastify plugin works without installing `fastify-plugin`.
 - `config.dyno` samplers can return `BigInt` values (1.x failed to serialize them).
 - HTTP requests to HireFire time out within 5 seconds even when DNS never resolves.
-- BullMQ `jobQueueSize` includes prioritized jobs, uses Redis `SCAN` instead of `KEYS` when sampling all queues, sets 5-second Redis connect and command timeouts, honors a passed `ioredis` client `connection`, and connects to `rediss://` on Heroku without certificate verification unless `connectionOptions.tls` is set.
+- BullMQ `jobQueueSize` includes prioritized jobs, uses Redis `SCAN` instead of `KEYS` when sampling all queues, sets 5-second Redis connect and command timeouts, honors a `connection` that is an `ioredis` client or an object with a `url`, and connects to `rediss://` on Heroku without certificate verification unless `connectionOptions.tls` is set.
 - Whitespace-only Redis URL environment variables are treated as unset, and surrounding whitespace is trimmed.
 
 ## [1.2.0] - 2026-02-03

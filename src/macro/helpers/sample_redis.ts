@@ -130,18 +130,22 @@ function connect({ connection, connectionOptions }: SampleOptions): Redis {
     })
   }
 
+  const { url, ...given } = (
+    typeof target === "string" ? { url: target } : target
+  ) as { url?: string }
+  const options = {
+    ...SAMPLE_REDIS_OPTIONS,
+    ...herokuTls(url),
+    ...given,
+    ...connectionOptions,
+  }
+
   const IORedis = load("ioredis") as typeof Redis
-  return typeof target === "object"
-    ? new IORedis({ ...SAMPLE_REDIS_OPTIONS, ...target, ...connectionOptions })
-    : new IORedis(target, {
-        ...SAMPLE_REDIS_OPTIONS,
-        ...herokuTls(target),
-        ...connectionOptions,
-      })
+  return url ? new IORedis(url, options) : new IORedis(options)
 }
 
-function herokuTls(url: string): Pick<RedisOptions, "tls"> {
-  return Env.get("DYNO") && url.startsWith("rediss://")
+function herokuTls(url: string | undefined): Pick<RedisOptions, "tls"> {
+  return Env.get("DYNO") && url?.startsWith("rediss://")
     ? { tls: { rejectUnauthorized: false } }
     : {}
 }
