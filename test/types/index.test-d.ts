@@ -242,12 +242,20 @@ expectType<Promise<number>>(
 )
 expectType<Promise<number>>(
   pgBoss.jobQueueSize("default", {
-    connection: { query: () => Promise.resolve() },
+    connection: { query: async () => ({ rows: [] }) },
   }),
 )
 expectType<Promise<number>>(
-  pgBoss.jobQueueSize("default", { pool: { query: () => Promise.resolve() } }),
+  pgBoss.jobQueueSize("default", {
+    pool: { query: async () => ({ rows: [] }) },
+  }),
 )
+expectError(
+  pgBoss.jobQueueSize("default", {
+    connection: { query: () => Promise.resolve() },
+  }),
+)
+expectError(pgBoss.jobQueueSize("default", { pool: { query: async () => [] } }))
 expectError(
   pgBoss.jobQueueSize("default", { connection: { host: "127.0.0.1" } }),
 )

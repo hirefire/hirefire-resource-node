@@ -1,6 +1,6 @@
 type QueueArg = string | readonly string[]
 export type Queryable = {
-  query: (...args: any[]) => any
+  query(text: string, values: any[]): PromiseLike<{ rows: any[] }>
 }
 export type PgBossOptions = {
   connection?: string | Queryable | undefined
