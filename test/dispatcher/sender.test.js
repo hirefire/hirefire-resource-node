@@ -62,7 +62,7 @@ describe("Sender", () => {
     expect(Object.keys(bodies[2][0].metrics.rqt)).toHaveLength(61)
   })
 
-  test("a late pass claims no second after the last request, and the next one on time claims the rest", async () => {
+  test("a pass claims no empty second after the one it is given, and the next pass claims the rest", async () => {
     process.env.DYNO = "web.1"
     const bodies = captureIngest()
     const sender = makeSender()
@@ -71,10 +71,10 @@ describe("Sender", () => {
 
     config().buffer.sample("web", "rqt", 1)
     freezeTime(1004)
-    await sender.report(true)
+    await sender.report(1000)
     config().buffer.sample("web", "rqt", 4000)
     freezeTime(1008)
-    await sender.report(true)
+    await sender.report(1004)
     freezeTime(1009)
     await sender.report()
 
@@ -86,17 +86,23 @@ describe("Sender", () => {
     ])
   })
 
-  test("a late pass without a request claims every second", async () => {
+  test("a pass that is given a second already claimed sends no empty second", async () => {
     process.env.DYNO = "web.1"
     const bodies = captureIngest()
     const sender = makeSender()
     freezeTime(1000)
     await sender.report()
 
+    freezeTime(1002)
+    await sender.report(1000)
     freezeTime(1003)
-    await sender.report(true)
+    await sender.report()
 
-    expect(bodies[1][0].metrics.rqt).toEqual({ 1001: [], 1002: [], 1003: [] })
+    expect(bodies.map(([web]) => web.metrics.rqt)).toEqual([
+      { 1000: [] },
+      undefined,
+      { 1001: [], 1002: [], 1003: [] },
+    ])
   })
 
   test("nothing is sent when nothing is buffered and no liveness or cpu resolves", async () => {

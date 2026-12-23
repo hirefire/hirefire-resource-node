@@ -67,13 +67,13 @@ export class Sender {
     return this._client.close()
   }
 
-  async report(late = false): Promise<void> {
+  async report(until = this._configuration.rqtUntil): Promise<void> {
     try {
       this._sampleCpu()
     } catch (error) {
       this._log("error", formatError(error))
     }
-    await this._dispatchIfDue(late)
+    await this._dispatchIfDue(until)
   }
 
   flush(): Promise<void> {
@@ -102,7 +102,7 @@ export class Sender {
     else this._cpuFailures.recovered()
   }
 
-  private async _dispatchIfDue(late: boolean): Promise<void> {
+  private async _dispatchIfDue(until: number | undefined): Promise<void> {
     if (
       this._nextDispatchAt !== null &&
       performance.now() < this._nextDispatchAt
@@ -110,7 +110,7 @@ export class Sender {
       return
     }
 
-    await this._dispatch({ late })
+    await this._dispatch({ until })
     this._nextDispatchAt = performance.now() + this._dispatchInterval() * 1000
   }
 
@@ -127,15 +127,15 @@ export class Sender {
 
   private async _dispatch({
     final = false,
-    late = false,
-  }: { final?: boolean; late?: boolean } = {}): Promise<void> {
+    until = this._configuration.rqtUntil,
+  }: { final?: boolean; until?: number | undefined } = {}): Promise<void> {
     if (!final && !this._live) return
 
     let data: Metrics | undefined
     try {
       data = this._buffer().flush()
       const trace = this._pendingSampleTrace
-      const { entries, watermark } = this._buildPayload(data, trace, late)
+      const { entries, watermark } = this._buildPayload(data, trace, until)
       if (entries.length === 0) return
 
       const body = this._encode(entries)
@@ -232,20 +232,15 @@ export class Sender {
   private _buildPayload(
     data: Metrics,
     trace: Trace | null,
-    late: boolean,
+    until: number | undefined,
   ): ReturnType<typeof Payload.build> {
     const configuration = this._configuration
-    const liveness = configuration.rqtEnabled ? configuration.httpName : null
-    // A request blocked the event loop, so others may wait that no sample shows yet.
-    const requests = late && liveness ? data[liveness]?.[RQT] : undefined
     return Payload.build(
       data,
       {
-        liveness,
+        liveness: configuration.rqtEnabled ? configuration.httpName : null,
         since: this._lastRqtSecond,
-        until: requests
-          ? Math.max(...Object.keys(requests).map(Number))
-          : configuration.rqtUntil,
+        until,
         trace: this._tracing() ? trace : null,
       },
       (name, strategy) =>

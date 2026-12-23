@@ -17,11 +17,13 @@ export class MetricsBuffer {
   private _metrics: Metrics
   private readonly _ttl: number
   onRequest: (() => void) | null
+  requestSecond: number | null
 
   constructor(ttl = 60) {
     this._metrics = Object.create(null)
     this._ttl = ttl
     this.onRequest = null
+    this.requestSecond = null
   }
 
   sample(name: string, strategy: string, value: number): void {
@@ -39,6 +41,7 @@ export class MetricsBuffer {
       if (bucket.count >= MetricsBuffer.SAMPLE_COUNT_LIMIT) return
       bucket.sum += value
       bucket.count += 1
+      this.requestSecond = timestamp
       this.onRequest?.()
     } else {
       series[timestamp] = value

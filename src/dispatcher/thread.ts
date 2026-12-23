@@ -18,7 +18,6 @@ export class Thread {
   private readonly _failed: () => void
   private readonly _worker: Worker
   private _requestShippedAt: number
-  private _requestMeasured: boolean
   private _second: number
   private _stopped: (() => void) | null
   private _closed: Promise<void> | null
@@ -120,7 +119,6 @@ export class Thread {
     this._failed = failed
     this._worker = worker
     this._requestShippedAt = -Infinity
-    this._requestMeasured = false
     this._second = 0
     this._stopped = null
     this._closed = null
@@ -139,11 +137,8 @@ export class Thread {
     if (buffer.onRequest === this._hook) buffer.onRequest = null
   }
 
-  report(late = false): void {
-    // A request blocked the event loop, so others may wait that no sample shows yet.
-    const blocked = late && this._requestMeasured
-    this._requestMeasured = false
-    this.tick(blocked ? this._second : undefined)
+  report(second?: number): void {
+    this.tick(second)
   }
 
   trace(trace: Trace): void {
@@ -215,7 +210,6 @@ export class Thread {
   }
 
   private _requested(): void {
-    this._requestMeasured = true
     const now = performance.now()
     if (now - this._requestShippedAt < Thread.SHIP_INTERVAL) return
 

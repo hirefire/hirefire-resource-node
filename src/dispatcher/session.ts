@@ -15,6 +15,7 @@ import { safeLog, quote } from "../log"
 export class Session {
   static SAMPLE_ROUND_LIMIT = 60
   static PREFORK_WAIT = 1
+  static REQUEST_HOLD = 60
 
   private readonly _configuration: Configuration
   private readonly _lease: Lease
@@ -100,7 +101,7 @@ export class Session {
   }
 
   report(late = false): Promise<void> | void {
-    return this._ensureSender().report(late)
+    return this._ensureSender().report(late ? this._heldSecond() : undefined)
   }
 
   async renew(): Promise<void> {
@@ -132,6 +133,17 @@ export class Session {
 
   flush(): Promise<void> | void {
     return this._ensureSender().flush()
+  }
+
+  // After a request blocked the event loop, the timer of a pass runs before the
+  // requests that waited are measured. So a late pass claims no empty second after
+  // the last request. The next request, or the next pass on time, claims the rest.
+  private _heldSecond(): number | undefined {
+    const second = this._configuration.buffer.requestSecond
+    if (second === null) return undefined
+
+    const age = Math.floor(Date.now() / 1000) - second
+    return age < Session.REQUEST_HOLD ? second : undefined
   }
 
   private _ensureSender(): Sender | Thread {

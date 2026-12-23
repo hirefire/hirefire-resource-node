@@ -111,6 +111,20 @@ describe("MetricsBuffer", () => {
     expect(hook).toHaveBeenCalledTimes(1)
   })
 
+  test("the second of the last request is kept, whatever else is sampled or taken out", () => {
+    expect(buffer.requestSecond).toBeNull()
+
+    freezeTime(100)
+    buffer.sample("web", "rqt", 10)
+    freezeTime(103)
+    buffer.sample("web", "rqt", NaN)
+    buffer.sample("worker", "jqs", 5)
+    buffer.absorb({ web: { rqt: { 102: { sum: 1, count: 1 } } } })
+    buffer.flush()
+
+    expect(buffer.requestSecond).toBe(100)
+  })
+
   test("multi strategy under one name", () => {
     freezeTime(100)
     buffer.sample("web", "rqt", 12)

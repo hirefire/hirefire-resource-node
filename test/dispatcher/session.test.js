@@ -67,7 +67,7 @@ describe("Session", () => {
     session.abandon()
   })
 
-  test("tells its sender which pass comes late", async () => {
+  test("a pass that comes late claims no empty second after the last request, and one on time does", async () => {
     const report = jest.fn()
     jest.spyOn(Thread, "start").mockReturnValue({ halt() {}, report })
     jest.spyOn(Loop.prototype, "cycle").mockImplementation(async (pass) => {
@@ -75,10 +75,37 @@ describe("Session", () => {
       await pass(true)
     })
     const session = new Session(config())
+    freezeTime(1000)
+    config().buffer.sample("web", "rqt", 5)
+    freezeTime(1012)
 
     await session.start().join(1)
 
-    expect(report.mock.calls).toEqual([[false], [true]])
+    expect(report.mock.calls).toEqual([[undefined], [1000]])
+  })
+
+  test("a request that an earlier pass sent holds the empty seconds of a block for up to a minute", () => {
+    const report = jest.fn()
+    const session = new Session(config())
+    session._sender = { report }
+    freezeTime(1000)
+    session.report(true)
+    config().buffer.sample("web", "rqt", 5)
+    config().buffer.flush()
+
+    freezeTime(1012)
+    session.report(true)
+    freezeTime(1059)
+    session.report(true)
+    freezeTime(1060)
+    session.report(true)
+
+    expect(report.mock.calls).toEqual([
+      [undefined],
+      [1000],
+      [1000],
+      [undefined],
+    ])
   })
 
   test("the trace of a round goes to the sender that is current when the round ends", async () => {
