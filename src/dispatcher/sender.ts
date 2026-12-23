@@ -67,13 +67,13 @@ export class Sender {
     return this._client.close()
   }
 
-  async report(): Promise<void> {
+  async report(late = false): Promise<void> {
     try {
       this._sampleCpu()
     } catch (error) {
       this._log("error", formatError(error))
     }
-    await this._dispatchIfDue()
+    await this._dispatchIfDue(late)
   }
 
   flush(): Promise<void> {
@@ -102,7 +102,7 @@ export class Sender {
     else this._cpuFailures.recovered()
   }
 
-  private async _dispatchIfDue(): Promise<void> {
+  private async _dispatchIfDue(late: boolean): Promise<void> {
     if (
       this._nextDispatchAt !== null &&
       performance.now() < this._nextDispatchAt
@@ -110,7 +110,7 @@ export class Sender {
       return
     }
 
-    await this._dispatch()
+    await this._dispatch({ late })
     this._nextDispatchAt = performance.now() + this._dispatchInterval() * 1000
   }
 
@@ -127,14 +127,15 @@ export class Sender {
 
   private async _dispatch({
     final = false,
-  }: { final?: boolean } = {}): Promise<void> {
+    late = false,
+  }: { final?: boolean; late?: boolean } = {}): Promise<void> {
     if (!final && !this._live) return
 
     let data: Metrics | undefined
     try {
       data = this._buffer().flush()
       const trace = this._pendingSampleTrace
-      const { entries, watermark } = this._buildPayload(data, trace)
+      const { entries, watermark } = this._buildPayload(data, trace, late)
       if (entries.length === 0) return
 
       const body = this._encode(entries)
@@ -231,14 +232,20 @@ export class Sender {
   private _buildPayload(
     data: Metrics,
     trace: Trace | null,
+    late: boolean,
   ): ReturnType<typeof Payload.build> {
     const configuration = this._configuration
+    const liveness = configuration.rqtEnabled ? configuration.httpName : null
+    // A request blocked the event loop, so others may wait that no sample shows yet.
+    const requests = late && liveness ? data[liveness]?.[RQT] : undefined
     return Payload.build(
       data,
       {
-        liveness: configuration.rqtEnabled ? configuration.httpName : null,
+        liveness,
         since: this._lastRqtSecond,
-        until: configuration.rqtUntil,
+        until: requests
+          ? Math.max(...Object.keys(requests).map(Number))
+          : configuration.rqtUntil,
         trace: this._tracing() ? trace : null,
       },
       (name, strategy) =>

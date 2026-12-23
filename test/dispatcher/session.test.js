@@ -2,6 +2,7 @@ const { freezeTime, capture, planAdapter } = require("../support")
 const nock = require("nock")
 const HireFire = require("../../dist")
 const { Plan } = require("../../dist/plan")
+const { Loop } = require("../../dist/dispatcher/loop")
 const { Session } = require("../../dist/dispatcher/session")
 const { Host } = require("../../dist/host")
 const { Thread } = require("../../dist/dispatcher/thread")
@@ -64,6 +65,20 @@ describe("Session", () => {
     expect(session._sender).toBe(fakeThread)
     session.halt()
     session.abandon()
+  })
+
+  test("tells its sender which pass comes late", async () => {
+    const report = jest.fn()
+    jest.spyOn(Thread, "start").mockReturnValue({ halt() {}, report })
+    jest.spyOn(Loop.prototype, "cycle").mockImplementation(async (pass) => {
+      await pass(false)
+      await pass(true)
+    })
+    const session = new Session(config())
+
+    await session.start().join(1)
+
+    expect(report.mock.calls).toEqual([[false], [true]])
   })
 
   test("the trace of a round goes to the sender that is current when the round ends", async () => {

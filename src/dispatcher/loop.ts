@@ -23,10 +23,13 @@ export class Loop {
     return this._live
   }
 
-  async cycle(pass: () => unknown): Promise<void> {
+  async cycle(pass: (late: boolean) => unknown): Promise<void> {
+    let late = false
     while (this._live) {
-      await this.guard(pass)
+      await this.guard(() => pass(late))
+      const due = performance.now() + Loop.TICK * 1000
       await this.pause()
+      late = performance.now() - due > Loop.TICK * 1000
     }
   }
 

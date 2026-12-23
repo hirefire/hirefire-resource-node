@@ -14,6 +14,24 @@ describe("Loop", () => {
     expect(lines).toEqual([["error", "[HireFire] Error: a pass failed"]])
   })
 
+  test("tells a pass when it comes more than a second late", async () => {
+    const loop = new Loop(HireFire.configuration)
+    const pauses = [1000, 2000, 2001, 1000]
+    const late = []
+    let now = 0
+    jest.spyOn(performance, "now").mockImplementation(() => now)
+    jest.spyOn(loop, "pause").mockImplementation(async () => {
+      now += pauses.shift()
+    })
+
+    await loop.cycle((value) => {
+      late.push(value)
+      if (pauses.length === 0) loop.halt()
+    })
+
+    expect(late).toEqual([false, false, false, true, false])
+  })
+
   test("halt wakes paused callers, clears their timers, and empties sleepers", async () => {
     jest.useFakeTimers()
     try {

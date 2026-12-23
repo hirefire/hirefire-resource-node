@@ -8,6 +8,7 @@ const {
   local,
   capture,
   freezeDate,
+  freezeTime,
   fromClient,
   until,
   wait,
@@ -444,6 +445,39 @@ describe("Thread", () => {
           web: { [RQT]: { [sec]: { sum: 12_000, count: 1 } } },
         },
       ])
+    })
+
+    test("a late pass names no new second after a request, and the next request or pass on time does", () => {
+      const buffer = HireFire.configuration.buffer
+      const worker = fakeWorker()
+      freezeTime(1000)
+      thread = threadOn(worker)
+
+      buffer.sample("web", RQT, 1)
+      freezeTime(1004)
+      thread.report(true)
+      buffer.sample("web", RQT, 4000)
+      freezeTime(1008)
+      thread.report(true)
+      freezeTime(1009)
+      thread.report()
+      freezeTime(1013)
+      thread.report(true)
+
+      expect(worker.posted.map((message) => message.state.second)).toEqual([
+        1000, 1000, 1000, 1004, 1004, 1009, 1013,
+      ])
+    })
+
+    test("a trace names no new second", () => {
+      const worker = fakeWorker()
+      freezeTime(1000)
+      thread = threadOn(worker)
+
+      freezeTime(1004)
+      thread.trace({ duration: 3 })
+
+      expect(worker.posted.at(-1).state.second).toBe(1000)
     })
 
     test("tells its thread whether the process measures request queue time", () => {

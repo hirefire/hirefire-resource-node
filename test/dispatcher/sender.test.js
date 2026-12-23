@@ -62,6 +62,43 @@ describe("Sender", () => {
     expect(Object.keys(bodies[2][0].metrics.rqt)).toHaveLength(61)
   })
 
+  test("a late pass claims no second after the last request, and the next one on time claims the rest", async () => {
+    process.env.DYNO = "web.1"
+    const bodies = captureIngest()
+    const sender = makeSender()
+    freezeTime(1000)
+    await sender.report()
+
+    config().buffer.sample("web", "rqt", 1)
+    freezeTime(1004)
+    await sender.report(true)
+    config().buffer.sample("web", "rqt", 4000)
+    freezeTime(1008)
+    await sender.report(true)
+    freezeTime(1009)
+    await sender.report()
+
+    expect(bodies.map(([web]) => web.metrics.rqt)).toEqual([
+      { 1000: [] },
+      { 1000: [1, 1] },
+      { 1001: [], 1002: [], 1003: [], 1004: [4000, 1] },
+      { 1005: [], 1006: [], 1007: [], 1008: [], 1009: [] },
+    ])
+  })
+
+  test("a late pass without a request claims every second", async () => {
+    process.env.DYNO = "web.1"
+    const bodies = captureIngest()
+    const sender = makeSender()
+    freezeTime(1000)
+    await sender.report()
+
+    freezeTime(1003)
+    await sender.report(true)
+
+    expect(bodies[1][0].metrics.rqt).toEqual({ 1001: [], 1002: [], 1003: [] })
+  })
+
   test("nothing is sent when nothing is buffered and no liveness or cpu resolves", async () => {
     const bodies = captureIngest()
     const sender = makeSender()

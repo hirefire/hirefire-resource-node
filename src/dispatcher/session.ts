@@ -55,9 +55,9 @@ export class Session {
     this._sender = thread ?? this._ensureSender()
     this._dispatchLoop = Promise.resolve().then(async () => {
       if (hold > 0) await this._loop.pause(hold)
-      await this._loop.cycle(async () => {
+      await this._loop.cycle(async (late) => {
         this._ensureLeaseLoop()
-        await this.report()
+        await this.report(late)
       })
     })
     return this
@@ -99,8 +99,8 @@ export class Session {
     if (this._sender !== initial) await this._sender!.finish(seconds)
   }
 
-  report(): Promise<void> | void {
-    return this._ensureSender().report()
+  report(late = false): Promise<void> | void {
+    return this._ensureSender().report(late)
   }
 
   async renew(): Promise<void> {
