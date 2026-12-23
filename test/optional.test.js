@@ -21,6 +21,17 @@ function loadBundled(filename) {
   return mod.exports
 }
 
+function loadFromEsModule() {
+  const source = fs.readFileSync(path.join(root, "dist", "optional.js"), "utf8")
+  const mod = { exports: {} }
+  new Function("exports", "require", "module", source)(
+    mod.exports,
+    require,
+    mod,
+  )
+  return mod.exports
+}
+
 function loadWithReplacedFilename(filename) {
   const realFile = path.join(root, "dist", "optional.js")
   const actual = jest.requireActual("module")
@@ -77,6 +88,18 @@ describe("optional packages", () => {
       }
     },
   )
+
+  test("without a filename, as in a bundle that is one ES module, the working directory alone finds the packages", () => {
+    const optional = loadFromEsModule()
+    expect(optional.installed("nock")).toBe(true)
+    expect(optional.load("nock")).toBe(require("nock"))
+
+    jest.spyOn(process, "cwd").mockReturnValue(os.tmpdir())
+    expect(optional.installed("nock")).toBe(false)
+    expect(() => optional.load("nock")).toThrow(
+      expect.objectContaining({ code: "MODULE_NOT_FOUND" }),
+    )
+  })
 
   test("a non-absolute bundler filename with a missing working directory reports packages absent and throws MODULE_NOT_FOUND", () => {
     jest.spyOn(process, "cwd").mockImplementation(() => {

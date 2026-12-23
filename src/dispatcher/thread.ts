@@ -1,10 +1,10 @@
-import type { Worker } from "worker_threads"
 import type Configuration = require("../configuration")
 import type { Trace } from "../probe"
 import type { FromThread, State, ToThread } from "./thread/context"
 import fs = require("fs")
 import { createRequire } from "module"
 import path = require("path")
+import { Worker } from "worker_threads"
 import { safeLog, formatError, verbose } from "../log"
 import { VERSION } from "../version"
 
@@ -43,8 +43,6 @@ export class Thread {
 
     let worker: Worker
     try {
-      const { Worker } =
-        require("worker_threads") as typeof import("worker_threads")
       const env = { ...process.env }
       delete env.NODE_OPTIONS
       worker = new Worker(file, {
@@ -72,8 +70,11 @@ export class Thread {
   }
 
   static file(): string | null {
-    const local = path.join(__dirname, "thread", "worker.js")
-    if (fs.existsSync(local)) return local
+    // An app that is bundled into one ES module has no __dirname.
+    if (typeof __dirname === "string") {
+      const local = path.join(__dirname, "thread", "worker.js")
+      if (fs.existsSync(local)) return local
+    }
 
     try {
       const manifest = createRequire(

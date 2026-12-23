@@ -1138,7 +1138,21 @@ describe("Thread", () => {
         }))
         file = require("../../dist/dispatcher/thread").Thread.file()
       })
+      jest.dontMock("module")
       return file
+    }
+
+    function threadFromEsModule() {
+      const directory = path.join(DIST, "dispatcher")
+      const source = fs.readFileSync(path.join(directory, "thread.js"), "utf8")
+      const mod = { exports: {} }
+      new Function("exports", "require", "module", source)(
+        mod.exports,
+        (name) =>
+          require(name.startsWith(".") ? path.join(directory, name) : name),
+        mod,
+      )
+      return mod.exports.Thread
     }
 
     test("is the one beside the client", () => {
@@ -1183,6 +1197,12 @@ describe("Thread", () => {
         const file = install(VERSION)
 
         expect(fs.realpathSync(Thread.file())).toBe(file)
+      })
+
+      test("is found there without a dirname too, as in a bundle that is one ES module", () => {
+        const file = install(VERSION)
+
+        expect(fs.realpathSync(threadFromEsModule().file())).toBe(file)
       })
 
       test("is not taken from a package of another version", () => {
