@@ -6,7 +6,7 @@ declare class Configuration {
   get token(): string | null
   set dispatchThread(value: boolean | null | undefined)
   get dispatchThread(): boolean
-  dyno(name: string): void
+  dyno(name: "web"): void
   dyno(
     name: string,
     sampler: () => number | bigint | string | Promise<number | bigint | string>,

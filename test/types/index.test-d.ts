@@ -43,6 +43,7 @@ expectError(HireFire.configure(async () => {}))
 expectType<Promise<boolean>>(HireFire.reset())
 
 expectError(configuration.dyno())
+expectError(configuration.dyno("worker"))
 expectError(configuration.dyno("worker", "not-a-sampler"))
 expectError(configuration.dyno("worker", 1))
 expectError(configuration.service)
