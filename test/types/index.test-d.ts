@@ -12,6 +12,7 @@ import pgBoss = require("../../types/macro/pg_boss")
 import errors = require("../../types/errors")
 
 declare const unset: string | undefined
+declare const thenable: PromiseLike<number>
 
 const configuration = HireFire.configuration
 
@@ -36,6 +37,7 @@ expectType<typeof configuration>(
     expectType<void>(config.dyno("worker", async () => BigInt(1)))
     expectType<void>(config.dyno("worker", () => "1"))
     expectType<void>(config.dyno("worker", async () => "1.5"))
+    expectType<void>(config.dyno("worker", () => thenable))
   }),
 )
 expectType<typeof configuration>(HireFire.boot())
@@ -44,6 +46,7 @@ expectType<Promise<boolean>>(HireFire.reset())
 
 expectError(configuration.dyno())
 expectError(configuration.dyno("worker"))
+expectError(configuration.dyno("worker", () => null))
 expectError(configuration.dyno("worker", "not-a-sampler"))
 expectError(configuration.dyno("worker", 1))
 expectError(configuration.service)
