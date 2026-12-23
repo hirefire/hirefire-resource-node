@@ -15,11 +15,15 @@ describe("first-party adapter published surface", () => {
     )
   })
 
-  test("under native ESM the default import is the client, the namespace is not, and macros and errors import by name", () => {
+  test("under native ESM the default import is the client, the namespace is not, and macros, errors, and the statics of the configuration import by name", () => {
     const script = `
       import HireFire from "./src/index.js"
       import * as namespace from "./src/index.js"
-      import Configuration from "./src/configuration.js"
+      import Configuration, {
+        MAX_NAME_BYTES,
+        MissingSamplerError as configurationMissingSampler,
+        DuplicateDynoError as configurationDuplicateDyno,
+      } from "./src/configuration.js"
       import {
         jobQueueSize as bullmqSize,
         jobQueueWorking as bullmqWorking,
@@ -54,6 +58,11 @@ describe("first-party adapter published surface", () => {
         client: typeof HireFire.configure,
         namespace: typeof namespace.configure,
         configuration: typeof Configuration,
+        configurationStatics: [
+          MAX_NAME_BYTES === Configuration.MAX_NAME_BYTES,
+          configurationMissingSampler === MissingSamplerError,
+          configurationDuplicateDyno === DuplicateDynoError,
+        ],
         macros: [
           bullmqSize,
           bullmqWorking,
@@ -93,6 +102,7 @@ describe("first-party adapter published surface", () => {
       client: "function",
       namespace: "undefined",
       configuration: "function",
+      configurationStatics: [true, true, true],
       macros: Array(9).fill("function"),
       macroErrors: [
         "JobQueueLatencyUnsupportedError",

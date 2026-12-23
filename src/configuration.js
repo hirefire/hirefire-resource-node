@@ -287,8 +287,7 @@ function inspect(value) {
   }
 }
 
-Configuration.MissingSamplerError = MissingSamplerError
-Configuration.DuplicateDynoError = DuplicateDynoError
-Configuration.MAX_NAME_BYTES = MAX_NAME_BYTES
-
 module.exports = Configuration
+module.exports.MissingSamplerError = MissingSamplerError
+module.exports.DuplicateDynoError = DuplicateDynoError
+module.exports.MAX_NAME_BYTES = MAX_NAME_BYTES

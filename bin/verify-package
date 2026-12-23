@@ -112,6 +112,4 @@ console.log(
   requiredDocs.join(", "),
 )
 
-execSync("npx --no-install attw --pack . --ignore-rules named-exports", {
-  stdio: "inherit",
-})
+execSync("npx --no-install attw --pack .", { stdio: "inherit" })
