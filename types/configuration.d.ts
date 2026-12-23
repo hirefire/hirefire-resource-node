@@ -1,6 +1,6 @@
 export = Configuration
 declare class Configuration {
-  static MAX_NAME_BYTES: number
+  static readonly MAX_NAME_BYTES: number
   logger: Logger | null
   set token(value: string | null | undefined)
   get token(): string | null

@@ -14,10 +14,13 @@ import errors = require("../../types/errors")
 declare const unset: string | undefined
 declare const thenable: PromiseLike<number>
 
+expectError((HireFire.configuration = new Configuration()))
+
 const configuration = HireFire.configuration
 
 expectType<string | null>(configuration.token)
 expectType<number>(Configuration.MAX_NAME_BYTES)
+expectError((Configuration.MAX_NAME_BYTES = 1))
 configuration.token = "token"
 configuration.token = null
 expectType<boolean>(configuration.dispatchThread)
