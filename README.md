@@ -19,7 +19,7 @@ Collects HTTP request queue time, CPU activity, and job queue metrics (size, lat
 - Koa 2+
 - Connect 3+
 - Fastify 4+
-- Next.js 15.5+ (Node.js runtime, not Edge). Next.js 16 uses `proxy.ts`.
+- Next.js 15.5+ (Node.js runtime, not Edge)
 - Sails 1+
 - Nest 10+
 

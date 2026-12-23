@@ -215,7 +215,6 @@ describe("README contract", () => {
       if (NODE_RUNTIME_ONLY.has(entry.package)) {
         expect(line).toMatch(/not Edge/)
         expect(line).toMatch(/15\.5\+/)
-        expect(line).toMatch(/proxy\.ts/)
         expect(line).not.toMatch(/Next\.js 14\+ with a Node/)
       }
     }
