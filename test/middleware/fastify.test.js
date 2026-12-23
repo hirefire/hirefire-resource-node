@@ -1,9 +1,9 @@
 const request = require("supertest")
 const { freezeDate } = require("../support")
 const fastify = require("fastify")
-const HireFireMiddlewareFastify = require("../../src/middleware/fastify")
-const HireFire = require("../../src")
-const Dispatcher = require("../../src/dispatcher")
+const HireFireMiddlewareFastify = require("../../dist/middleware/fastify")
+const HireFire = require("../../dist")
+const { Dispatcher } = require("../../dist/dispatcher")
 
 describe("Fastify", () => {
   let app

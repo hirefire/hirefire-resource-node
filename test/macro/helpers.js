@@ -1,5 +1,5 @@
-const Configuration = require("../../src/configuration")
-const Sampler = require("../../src/sampler")
+const Configuration = require("../../dist/configuration")
+const { Sampler } = require("../../dist/sampler")
 const { capture, withEnv } = require("../support")
 
 const REAL_TIMERS = [

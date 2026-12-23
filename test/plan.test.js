@@ -1,5 +1,5 @@
 const { planAdapter, withEnv } = require("./support")
-const Plan = require("../src/plan")
+const { Plan } = require("../dist/plan")
 
 describe("Plan", () => {
   function replaceAdapters(adapters) {

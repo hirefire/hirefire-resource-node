@@ -60,7 +60,7 @@ describe("a Next.js app that uses the middleware", () => {
     fs.rmSync(app, { recursive: true, force: true })
     const client = path.join(app, "node_modules", "hirefire-resource")
     fs.mkdirSync(client, { recursive: true })
-    for (const entry of ["package.json", "src", "types"]) {
+    for (const entry of ["package.json", "dist"]) {
       fs.cpSync(path.join(root, entry), path.join(client, entry), {
         recursive: true,
       })

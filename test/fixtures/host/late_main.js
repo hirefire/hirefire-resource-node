@@ -13,7 +13,7 @@ function boot() {
       throw new Error("no channel")
     }
   }
-  const HireFire = require("../../../src")
+  const HireFire = require("../../../dist")
   HireFire.configure((config) => {
     config.logger = null
   })
@@ -41,7 +41,7 @@ if (isMainThread) {
 } else {
   const HireFire = boot()
   if (mode === "serves") {
-    const { processRequestQueueTime } = require("../../../src/middleware")
+    const { processRequestQueueTime } = require("../../../dist/middleware")
     processRequestQueueTime(String(Date.now()))
   }
   parentPort.postMessage({ booted: running(HireFire) })

@@ -3,8 +3,8 @@ const fs = require("fs")
 const path = require("path")
 const tls = require("tls")
 const { local, capture, fromClient, until, wait } = require("./support")
-const HireFire = require("../src")
-const Dispatcher = require("../src/dispatcher")
+const HireFire = require("../dist")
+const { Dispatcher } = require("../dist/dispatcher")
 
 describe("the connections of a client", () => {
   let sockets

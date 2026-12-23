@@ -1,12 +1,16 @@
 #!/usr/bin/env node
 "use strict"
 
-const { execSync } = require("child_process")
+const { execFileSync, execSync } = require("child_process")
 const fs = require("fs")
 const path = require("path")
 
 const root = path.resolve(__dirname, "..")
 process.chdir(root)
+
+execFileSync(path.join(root, "bin", "build"), ["--if-stale"], {
+  stdio: "inherit",
+})
 
 const pkg = require(path.join(root, "package.json"))
 const lock = require(path.join(root, "package-lock.json"))
@@ -24,7 +28,7 @@ if (locked.length > 0) {
 }
 
 const requiredDocs = ["LICENSE", "README.md", "CHANGELOG.md"]
-const required = new Set(["types/index.d.ts", ...requiredDocs])
+const required = new Set(["dist/index.d.ts", ...requiredDocs])
 for (const entry of Object.values(pkg.exports)) {
   if (entry && typeof entry === "object" && typeof entry.types === "string") {
     required.add(entry.types.replace(/^\.\//, ""))
@@ -39,7 +43,7 @@ for (const rel of required) {
   }
 }
 
-const raw = execSync("npm pack --dry-run --json", {
+const raw = execSync("npm pack --dry-run --json --ignore-scripts", {
   encoding: "utf8",
   stdio: ["ignore", "pipe", "pipe"],
 })
@@ -81,7 +85,7 @@ if (forbidden.length) {
 
 const unexpected = files.filter(
   (file) =>
-    !/^(src\/.+\.js|types\/.+\.d\.ts|README\.md|CHANGELOG\.md|LICENSE|package\.json)$/.test(
+    !/^(dist\/.+\.(js|d\.ts)|README\.md|CHANGELOG\.md|LICENSE|package\.json)$/.test(
       String(file).replace(/^\.\//, ""),
     ),
 )
@@ -95,7 +99,7 @@ const missing = [...required].filter(
 if (missing.length) {
   const packedHint = files.filter(
     (file) =>
-      String(file).includes("types") ||
+      String(file).endsWith(".d.ts") ||
       requiredDocs.includes(String(file).replace(/^\.\//, "")),
   )
   fail(

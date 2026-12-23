@@ -1,7 +1,7 @@
 const cluster = require("cluster")
 const { Worker, isMainThread, workerData } = require("worker_threads")
-const HireFire = require("../../../src")
-const { processRequestQueueTime } = require("../../../src/middleware")
+const HireFire = require("../../../dist")
+const { processRequestQueueTime } = require("../../../dist/middleware")
 
 const mode = process.argv[2]
 const serves = process.argv.includes("serves")

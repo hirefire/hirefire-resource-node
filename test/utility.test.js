@@ -1,5 +1,5 @@
-const { normalizeQueues, unpack } = require("../src/utility")
-const { MissingQueueError } = require("../src/errors")
+const { normalizeQueues, unpack } = require("../dist/utility")
+const { MissingQueueError } = require("../dist/errors")
 
 describe("utility", () => {
   test("strips surrounding whitespace", () => {

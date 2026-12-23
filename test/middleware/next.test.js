@@ -1,9 +1,9 @@
 const { freezeDate } = require("../support")
-const HireFire = require("../../src")
-const Dispatcher = require("../../src/dispatcher")
+const HireFire = require("../../dist")
+const { Dispatcher } = require("../../dist/dispatcher")
 const { NextRequest, NextResponse } = require("next/server")
 
-const { middleware, withHireFire } = require("../../src/middleware/next")
+const { middleware, withHireFire } = require("../../dist/middleware/next")
 
 function request(headers = {}) {
   return new NextRequest("http://localhost/", { headers })

@@ -1,15 +1,15 @@
 import { expectError, expectType } from "tsd"
-import HireFire = require("../../types")
-import Configuration = require("../../types/configuration")
-import expressMiddleware = require("../../types/middleware/express")
-import connectMiddleware = require("../../types/middleware/connect")
-import koaMiddleware = require("../../types/middleware/koa")
-import fastifyMiddleware = require("../../types/middleware/fastify")
-import nextMiddleware = require("../../types/middleware/next")
-import bullmq = require("../../types/macro/bullmq")
-import bull = require("../../types/macro/bull")
-import pgBoss = require("../../types/macro/pg_boss")
-import errors = require("../../types/errors")
+import HireFire = require("../../dist")
+import Configuration = require("../../dist/configuration")
+import expressMiddleware = require("../../dist/middleware/express")
+import connectMiddleware = require("../../dist/middleware/connect")
+import koaMiddleware = require("../../dist/middleware/koa")
+import fastifyMiddleware = require("../../dist/middleware/fastify")
+import nextMiddleware = require("../../dist/middleware/next")
+import bullmq = require("../../dist/macro/bullmq")
+import bull = require("../../dist/macro/bull")
+import pgBoss = require("../../dist/macro/pg_boss")
+import errors = require("../../dist/errors")
 
 declare const unset: string | undefined
 declare const thenable: PromiseLike<number>

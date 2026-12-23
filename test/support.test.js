@@ -1,6 +1,6 @@
 const net = require("net")
 const nock = require("nock")
-const { Client } = require("../src/client")
+const { Client } = require("../dist/client")
 const { until } = require("./support")
 const { useFakeClock } = require("./macro/helpers")
 

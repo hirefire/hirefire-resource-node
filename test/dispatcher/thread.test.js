@@ -13,16 +13,16 @@ const {
   wait,
   withEnv,
 } = require("../support")
-const HireFire = require("../../src")
-const Host = require("../../src/host")
-const Thread = require("../../src/dispatcher/thread")
-const Sender = require("../../src/dispatcher/sender")
-const Context = require("../../src/dispatcher/thread/context")
-const { serve } = require("../../src/dispatcher/thread/worker")
-const VERSION = require("../../src/version")
+const HireFire = require("../../dist")
+const { Host } = require("../../dist/host")
+const { Thread } = require("../../dist/dispatcher/thread")
+const { Sender } = require("../../dist/dispatcher/sender")
+const { Context } = require("../../dist/dispatcher/thread/context")
+const { serve } = require("../../dist/dispatcher/thread/worker")
+const { VERSION } = require("../../dist/version")
 
-const SRC = path.join(__dirname, "..", "..", "src")
-const WORKER = path.join(SRC, "dispatcher", "thread", "worker.js")
+const DIST = path.join(__dirname, "..", "..", "dist")
+const WORKER = path.join(DIST, "dispatcher", "thread", "worker.js")
 
 const RQT = "rqt"
 
@@ -1136,7 +1136,7 @@ describe("Thread", () => {
             },
           }),
         }))
-        file = require("../../src/dispatcher/thread").file()
+        file = require("../../dist/dispatcher/thread").Thread.file()
       })
       return file
     }
@@ -1152,9 +1152,7 @@ describe("Thread", () => {
         jest
           .spyOn(fs, "existsSync")
           .mockImplementation((file) =>
-            file.startsWith(path.join(__dirname, "..", "..", "src"))
-              ? false
-              : existsSync(file),
+            file.startsWith(DIST) ? false : existsSync(file),
           )
         jest.spyOn(process, "cwd").mockReturnValue(root)
       })
@@ -1165,7 +1163,7 @@ describe("Thread", () => {
 
       function install(version) {
         const dir = path.join(root, "node_modules", "hirefire-resource")
-        fs.mkdirSync(path.join(dir, "src", "dispatcher", "thread"), {
+        fs.mkdirSync(path.join(dir, "dist", "dispatcher", "thread"), {
           recursive: true,
         })
         fs.writeFileSync(
@@ -1176,7 +1174,7 @@ describe("Thread", () => {
             exports: { "./package.json": "./package.json" },
           }),
         )
-        const file = path.join(dir, "src", "dispatcher", "thread", "worker.js")
+        const file = path.join(dir, "dist", "dispatcher", "thread", "worker.js")
         fs.writeFileSync(file, "")
         return fs.realpathSync(file)
       }

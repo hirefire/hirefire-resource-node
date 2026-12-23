@@ -86,7 +86,7 @@ for (const cell of cells) {
   const rebased = {}
   for (const data of Object.values(raw)) {
     const rel = path.relative(root, data.path)
-    if (!rel.startsWith(`src${path.sep}`)) continue
+    if (!rel.startsWith(`dist${path.sep}`)) continue
     rebased[rel] = { ...data, path: rel }
   }
   if (Object.keys(rebased).length === 0) {
@@ -115,7 +115,7 @@ function rate({ total, covered }) {
   return total === 0 ? 100 : (covered / total) * 100
 }
 
-const allSources = sourceFiles(path.join(root, "src"))
+const allSources = sourceFiles(path.join(root, "dist"))
 for (const rel of allSources) {
   if (!merged.files().includes(rel)) {
     unloaded.push(rel)
@@ -145,7 +145,7 @@ for (const rel of allSources) {
 rows.push(
   `TOTAL | ${totals.lines.covered}/${totals.lines.total} (${percent(totals.lines)}%) | ${totals.branches.covered}/${totals.branches.total} (${percent(totals.branches)}%) | functions ${totals.functions.covered}/${totals.functions.total} (${percent(totals.functions)}%)`,
 )
-rows.push(`files under src: ${allSources.length}`)
+rows.push(`files under dist: ${allSources.length}`)
 rows.push(`files no cell loads: ${unloaded.join(", ") || "none"}`)
 rows.push(`cells without coverage data: ${emptyCells.join(", ") || "none"}`)
 console.log(rows.join("\n"))

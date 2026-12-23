@@ -1,7 +1,13 @@
 const { capture } = require("./support")
-const HireFire = require("../src")
-const safeLog = require("../src/log")
-const { Once } = safeLog
+const HireFire = require("../dist")
+const {
+  Once,
+  address,
+  formatError,
+  quote,
+  verbose,
+  safeLog,
+} = require("../dist/log")
 
 describe("safeLog", () => {
   test("delegates to the logger", () => {
@@ -85,11 +91,11 @@ describe("safeLog", () => {
     ["host:6379", "host:6379"],
     ["//host:6379/0", "//host:6379/0"],
   ])("address names %j as %j", (url, expected) => {
-    expect(safeLog.address(url)).toBe(expected)
+    expect(address(url)).toBe(expected)
   })
 
   test("formatError strips URL userinfo", () => {
-    const text = safeLog.formatError(
+    const text = formatError(
       new Error("redis://user:secret@127.0.0.1:6379/0 failed"),
     )
     expect(text).not.toMatch(/secret/)
@@ -132,25 +138,23 @@ describe("safeLog", () => {
     ["redis://:pa?ss@host:6379/0", "Error: redis://***"],
     ["redis://:pa#ss@host:6379/0", "Error: redis://***"],
   ])("formatError turns %j into %j", (message, expected) => {
-    expect(safeLog.formatError(new Error(message))).toBe(expected)
+    expect(formatError(new Error(message))).toBe(expected)
   })
 
   test("formatError hides credentials that hold a white space outside ASCII", () => {
+    expect(formatError("redis://user:pa\xa0ss@word@host:6379 refused")).toBe(
+      "redis://***@host:6379 refused",
+    )
     expect(
-      safeLog.formatError("redis://user:pa\xa0ss@word@host:6379 refused"),
-    ).toBe("redis://***@host:6379 refused")
-    expect(
-      safeLog.formatError(
-        "redis://user:pa\u{2028}ss\u{3000}@host:6379 refused",
-      ),
+      formatError("redis://user:pa\u{2028}ss\u{3000}@host:6379 refused"),
     ).toBe("redis://***@host:6379 refused")
   })
 
   test.each([" ", "\t", "\n", "\v", "\f", "\r"])(
     "formatError ends the credentials of a URL at the white space %j",
     (space) => {
-      expect(safeLog.formatError(`see redis://host${space}user@example`)).toBe(
-        safeLog.formatError(`see redis://host${space}`) + "user@example",
+      expect(formatError(`see redis://host${space}user@example`)).toBe(
+        formatError(`see redis://host${space}`) + "user@example",
       )
     },
   )
@@ -172,35 +176,33 @@ describe("safeLog", () => {
         () => alphabet[next() % alphabet.length],
       ).join("")
 
-      expect(safeLog.formatError(text)).toBe(text.replace(pattern, "$1***@"))
+      expect(formatError(text)).toBe(text.replace(pattern, "$1***@"))
     }
   })
 
   test("formatError takes less than two seconds for thousands of URLs in one run", () => {
     const text = "http://a,".repeat(16000)
     const started = performance.now()
-    const formatted = safeLog.formatError(new Error(text))
+    const formatted = formatError(new Error(text))
 
     expect(performance.now() - started).toBeLessThan(2000)
     expect(formatted).toBe(`Error: ${text}`)
   })
 
   test("formatError names the class of an error and prints any other value as text", () => {
-    expect(safeLog.formatError(new TypeError("bad"))).toBe("TypeError: bad")
-    expect(safeLog.formatError("redis://a:b@c down")).toBe("redis://***@c down")
-    expect(safeLog.formatError(undefined)).toBe("undefined")
+    expect(formatError(new TypeError("bad"))).toBe("TypeError: bad")
+    expect(formatError("redis://a:b@c down")).toBe("redis://***@c down")
+    expect(formatError(undefined)).toBe("undefined")
   })
 
   test("formatError names the class of an error that sets no name of its own", () => {
     class DeepError extends Error {}
     class DeeperError extends TypeError {}
 
-    expect(safeLog.formatError(new DeepError("bad"))).toBe("DeepError: bad")
-    expect(safeLog.formatError(new DeeperError("bad"))).toBe("DeeperError: bad")
-    expect(safeLog.formatError(new DeepError())).toBe("DeepError")
-    expect(safeLog.formatError(new (class extends Error {})("bad"))).toBe(
-      "Error: bad",
-    )
+    expect(formatError(new DeepError("bad"))).toBe("DeepError: bad")
+    expect(formatError(new DeeperError("bad"))).toBe("DeeperError: bad")
+    expect(formatError(new DeepError())).toBe("DeepError")
+    expect(formatError(new (class extends Error {})("bad"))).toBe("Error: bad")
   })
 
   test("formatError writes the text of the first inner error for an error without a text of its own", () => {
@@ -213,30 +215,28 @@ describe("safeLog", () => {
     )
     class ManyError extends AggregateError {}
 
-    expect(safeLog.formatError(refused)).toBe(
+    expect(formatError(refused)).toBe(
       "AggregateError: connect ECONNREFUSED ::1:6379",
     )
-    expect(safeLog.formatError(new ManyError([new Error("inner")], ""))).toBe(
+    expect(formatError(new ManyError([new Error("inner")], ""))).toBe(
       "ManyError: inner",
     )
     expect(
-      safeLog.formatError(
+      formatError(
         new AggregateError([new Error("redis://u:p@host down\nnow")], ""),
       ),
     ).toBe("AggregateError: redis://***@host down\\nnow")
   })
 
   test("formatError keeps the text of an error that has one, and of one without an inner error", () => {
-    expect(
-      safeLog.formatError(new AggregateError([new Error("inner")], "outer")),
-    ).toBe("AggregateError: outer")
-    expect(safeLog.formatError(new AggregateError([], ""))).toBe(
+    expect(formatError(new AggregateError([new Error("inner")], "outer"))).toBe(
+      "AggregateError: outer",
+    )
+    expect(formatError(new AggregateError([], ""))).toBe("AggregateError")
+    expect(formatError(new AggregateError([new Error("")], ""))).toBe(
       "AggregateError",
     )
-    expect(safeLog.formatError(new AggregateError([new Error("")], ""))).toBe(
-      "AggregateError",
-    )
-    expect(safeLog.formatError(new Error(""))).toBe("Error")
+    expect(formatError(new Error(""))).toBe("Error")
   })
 
   test("formatError keeps the name that an error or its class sets", () => {
@@ -264,12 +264,12 @@ describe("safeLog", () => {
       }
     }
 
-    expect(safeLog.formatError(new NamedError("bad"))).toBe("Named: bad")
-    expect(safeLog.formatError(new ChildError("bad"))).toBe("Named: bad")
-    expect(safeLog.formatError(new LabelledError("bad"))).toBe("Labelled: bad")
-    expect(safeLog.formatError(new TextError("bad"))).toBe("Text [E1]: bad")
-    expect(safeLog.formatError(new CodedError("bad"))).toBe("Error [E2]: bad")
-    expect(safeLog.formatError(new Error("bad"))).toBe("Error: bad")
+    expect(formatError(new NamedError("bad"))).toBe("Named: bad")
+    expect(formatError(new ChildError("bad"))).toBe("Named: bad")
+    expect(formatError(new LabelledError("bad"))).toBe("Labelled: bad")
+    expect(formatError(new TextError("bad"))).toBe("Text [E1]: bad")
+    expect(formatError(new CodedError("bad"))).toBe("Error [E2]: bad")
+    expect(formatError(new Error("bad"))).toBe("Error: bad")
   })
 
   test.each([
@@ -291,20 +291,18 @@ describe("safeLog", () => {
     ["a character past U+FFFF", "a\u{e0001}b", "a\\U000e0001b"],
     ["the last code point", "a\u{10ffff}b", "a\\U0010ffffb"],
   ])("formatError writes %s as an escape", (_, message, expected) => {
-    expect(safeLog.formatError(message)).toBe(expected)
+    expect(formatError(message)).toBe(expected)
   })
 
   test("formatError keeps the space and every character that can be printed", () => {
     const text = "a b\\n c é 日本 \u{1f600} ~"
 
-    expect(safeLog.formatError(text)).toBe(text)
+    expect(formatError(text)).toBe(text)
   })
 
   test("formatError hides the credentials before it escapes", () => {
     expect(
-      safeLog.formatError(
-        new Error("redis://user:secret@host:6379\nredis down"),
-      ),
+      formatError(new Error("redis://user:secret@host:6379\nredis down")),
     ).toBe("Error: redis://***@host:6379\\nredis down")
   })
 
@@ -321,12 +319,10 @@ describe("safeLog", () => {
       },
     })
 
-    expect(safeLog.formatError(unreadable)).toBe(
+    expect(formatError(unreadable)).toBe(
       "an error that cannot be shown (Object)",
     )
-    expect(safeLog.formatError(error)).toBe(
-      "an error that cannot be shown (Error)",
-    )
+    expect(formatError(error)).toBe("an error that cannot be shown (Error)")
   })
 
   test("formatError names the type of a value whose class cannot be read", () => {
@@ -342,15 +338,11 @@ describe("safeLog", () => {
       constructor: { value: { name: "" } },
     })
 
-    expect(safeLog.formatError(Object.create(null))).toBe(
+    expect(formatError(Object.create(null))).toBe(
       "an error that cannot be shown (object)",
     )
-    expect(safeLog.formatError(closed)).toBe(
-      "an error that cannot be shown (object)",
-    )
-    expect(safeLog.formatError(nameless)).toBe(
-      "an error that cannot be shown (object)",
-    )
+    expect(formatError(closed)).toBe("an error that cannot be shown (object)")
+    expect(formatError(nameless)).toBe("an error that cannot be shown (object)")
   })
 
   test("formatError writes the class of a value that cannot be shown on one line", () => {
@@ -358,25 +350,21 @@ describe("safeLog", () => {
       constructor: { value: { name: "Odd\nClass" } },
     })
 
-    expect(safeLog.formatError(odd)).toBe(
-      "an error that cannot be shown (Odd\\nClass)",
-    )
+    expect(formatError(odd)).toBe("an error that cannot be shown (Odd\\nClass)")
   })
 
   test("quote writes a value that can be printed as its JSON text", () => {
     for (const value of ["worker", "a b", 'say "hi"', "é 日本", "", 7, null]) {
-      expect(safeLog.quote(value)).toBe(JSON.stringify(value))
+      expect(quote(value)).toBe(JSON.stringify(value))
     }
-    expect(safeLog.quote("first\nsecond\ttab")).toBe('"first\\nsecond\\ttab"')
-    expect(safeLog.quote(undefined)).toBe("undefined")
+    expect(quote("first\nsecond\ttab")).toBe('"first\\nsecond\\ttab"')
+    expect(quote(undefined)).toBe("undefined")
   })
 
   test("quote writes what JSON leaves in a text and what would break a line as an escape", () => {
-    expect(safeLog.quote("a\u{2028}b\x85c")).toBe('"a\\u2028b\\x85c"')
-    expect(safeLog.quote("a\u{2029}b\x7fc\xa0d")).toBe(
-      '"a\\u2029b\\x7fc\\xa0d"',
-    )
-    expect(safeLog.quote(["a\u{2028}b"])).toBe('["a\\u2028b"]')
+    expect(quote("a\u{2028}b\x85c")).toBe('"a\\u2028b\\x85c"')
+    expect(quote("a\u{2029}b\x7fc\xa0d")).toBe('"a\\u2029b\\x7fc\\xa0d"')
+    expect(quote(["a\u{2028}b"])).toBe('["a\\u2028b"]')
   })
 
   test.each([
@@ -398,7 +386,7 @@ describe("safeLog", () => {
     if (value === undefined) delete process.env.HIREFIRE_VERBOSE
     else process.env.HIREFIRE_VERBOSE = value
 
-    expect(safeLog.verbose()).toBe(expected)
+    expect(verbose()).toBe(expected)
   })
 })
 

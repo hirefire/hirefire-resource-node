@@ -1,10 +1,10 @@
 const cluster = require("cluster")
-const HireFire = require("../src")
-const Configuration = require("../src/configuration")
+const HireFire = require("../dist")
+const Configuration = require("../dist/configuration")
 
 describe("HireFire singleton", () => {
   afterEach(() => {
-    jest.dontMock("../src/version")
+    jest.dontMock("../dist/version")
     jest.resetModules()
   })
 
@@ -16,7 +16,7 @@ describe("HireFire singleton", () => {
     const listeners = cluster.listenerCount("fork")
     jest.resetModules()
 
-    const copy = require("../src")
+    const copy = require("../dist")
 
     expect(copy).toBe(HireFire)
     expect(cluster.listenerCount("fork")).toBe(listeners)
@@ -25,14 +25,14 @@ describe("HireFire singleton", () => {
   test("a copy of another version is a client of its own", () => {
     const before = new Set(cluster.listeners("fork"))
     jest.resetModules()
-    jest.doMock("../src/version", () => "0.0.0-other")
+    jest.doMock("../dist/version", () => ({ VERSION: "0.0.0-other" }))
 
     try {
-      const other = require("../src")
+      const other = require("../dist")
 
       expect(other).not.toBe(HireFire)
       expect(other.configuration).not.toBe(HireFire.configuration)
-      expect(require("../src")).toBe(other)
+      expect(require("../dist")).toBe(other)
     } finally {
       delete globalThis[Symbol.for("hirefire-resource@0.0.0-other")]
       for (const listener of cluster.listeners("fork")) {

@@ -140,6 +140,10 @@ jobs:
             echo "CHANGELOG.md must contain a section: ## [${version}] - YYYY-MM-DD"
             exit 1
           fi
+      # The package has no source to build from, and npm offers to run this script
+      # wherever an app installs it from a file or a folder.
+      - name: Leave the build script out of the package
+        run: npm pkg delete scripts.prepare
       - name: Verify package artifacts
         run: bin/verify-package
       - name: Publish package

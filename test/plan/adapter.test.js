@@ -1,4 +1,4 @@
-const Adapter = require("../../src/plan/adapter")
+const { Adapter } = require("../../dist/plan/adapter")
 
 describe("Plan adapter", () => {
   function adapter(fields = {}) {

@@ -1,5 +1,5 @@
-const HireFire = require("../../../src")
-const { processRequestQueueTime } = require("../../../src/middleware")
+const HireFire = require("../../../dist")
+const { processRequestQueueTime } = require("../../../dist/middleware")
 
 HireFire.configure((config) => {
   config.logger = null

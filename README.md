@@ -43,6 +43,7 @@ Requires [Docker](https://www.docker.com/), [mise](https://mise.jdx.dev/), and `
 
 - Run `bin/setup` to prepare the environment.
 - Run `bin/services up` / `bin/services down` to start / stop Redis and PostgreSQL.
+- The source is TypeScript in `src`. `npm run build` compiles it to `dist`, which the tests run against and the package ships.
 - See `npm run` for common tasks (`npm run check`, `npm run format`, `npm test`, `npm run test:core`, `npm run coverage`).
 
 ## Release

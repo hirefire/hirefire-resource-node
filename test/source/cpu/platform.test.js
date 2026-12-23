@@ -1,6 +1,6 @@
 const fs = require("fs")
 const path = require("path")
-const Usage = require("../../../src/source/cpu/usage")
+const { Usage } = require("../../../dist/source/cpu/usage")
 
 const FIXTURE_ROOT = path.join(__dirname, "../../fixtures/cpu")
 const NPROC_SENTINEL = 97

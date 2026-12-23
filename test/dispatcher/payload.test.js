@@ -1,5 +1,5 @@
 const { freezeTime } = require("../support")
-const Payload = require("../../src/dispatcher/payload")
+const Payload = require("../../dist/dispatcher/payload")
 
 describe("Payload", () => {
   function build(

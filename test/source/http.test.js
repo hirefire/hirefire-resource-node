@@ -1,6 +1,6 @@
 const { freezeTime } = require("../support")
-const HTTP = require("../../src/source/http")
-const MetricsBuffer = require("../../src/buffer")
+const { HTTP } = require("../../dist/source/http")
+const { MetricsBuffer } = require("../../dist/buffer")
 
 describe("HTTP", () => {
   let buffer

@@ -1,4 +1,4 @@
-const VERSION = require("../src/version")
+const { VERSION } = require("../dist/version")
 
 describe("VERSION", () => {
   test("version is a stable or npm rc semver", () => {

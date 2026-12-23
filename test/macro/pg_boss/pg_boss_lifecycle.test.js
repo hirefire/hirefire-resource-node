@@ -3,7 +3,7 @@ const {
   jobQueueSize,
   jobQueueLatency,
   jobQueueWorking,
-} = require("../../../src/macro/pg_boss")
+} = require("../../../dist/macro/pg_boss")
 const { withEnv } = require("../../support")
 const { useFakeClock } = require("../helpers")
 

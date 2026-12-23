@@ -1,4 +1,4 @@
-const { coerceSample, formatSampleValue } = require("../src/sample")
+const { coerceSample, formatSampleValue } = require("../dist/sample")
 
 describe("sample", () => {
   test.each([

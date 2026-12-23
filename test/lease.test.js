@@ -1,9 +1,9 @@
 const { capture, freezeTime, silentLogger } = require("./support")
 const http = require("http")
 const nock = require("nock")
-const Configuration = require("../src/configuration")
-const Lease = require("../src/lease")
-const { RequestError } = require("../src/errors")
+const Configuration = require("../dist/configuration")
+const { Lease } = require("../dist/lease")
+const { RequestError } = require("../dist/errors")
 
 const BASE = "https://data.hirefire.io"
 function configuration(logger = {}) {

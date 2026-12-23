@@ -1,9 +1,9 @@
 const { freezeTime, capture } = require("../support")
 const nock = require("nock")
-const HireFire = require("../../src")
-const Sender = require("../../src/dispatcher/sender")
-const Payload = require("../../src/dispatcher/payload")
-const Usage = require("../../src/source/cpu/usage")
+const HireFire = require("../../dist")
+const { Sender } = require("../../dist/dispatcher/sender")
+const Payload = require("../../dist/dispatcher/payload")
+const { Usage } = require("../../dist/source/cpu/usage")
 
 const BASE = "https://data.hirefire.io"
 

@@ -1,24 +1,21 @@
 const { execFileSync } = require("child_process")
+const fs = require("fs")
 const path = require("path")
 const pkg = require("../package.json")
-const Plan = require("../src/plan")
+const { Plan } = require("../dist/plan")
+
+const root = path.resolve(__dirname, "..")
 
 describe("TypeScript packaging", () => {
   test("typesVersions maps the hyphenated pg-boss subpath", () => {
     expect(pkg.typesVersions["*"]["macro/pg-boss"]).toEqual([
-      "./types/macro/pg_boss.d.ts",
+      "./dist/macro/pg_boss.d.ts",
     ])
   })
 
-  test("package files lock src, types, and docs", () => {
+  test("package files lock dist and docs", () => {
     expect(pkg.files).toEqual(
-      expect.arrayContaining([
-        "src",
-        "types",
-        "README.md",
-        "CHANGELOG.md",
-        "LICENSE",
-      ]),
+      expect.arrayContaining(["dist", "README.md", "CHANGELOG.md", "LICENSE"]),
     )
   })
 
@@ -49,16 +46,20 @@ describe("TypeScript packaging", () => {
   })
 
   test("npm pack does not include test/ or AGENTS.md", () => {
-    const output = execFileSync("npm", ["pack", "--dry-run", "--json"], {
-      cwd: path.resolve(__dirname, ".."),
-      encoding: "utf8",
-    })
+    const output = execFileSync(
+      "npm",
+      ["pack", "--dry-run", "--json", "--ignore-scripts"],
+      {
+        cwd: root,
+        encoding: "utf8",
+      },
+    )
     const [{ files }] = JSON.parse(output)
     const paths = files.map((file) => file.path)
     expect(paths).toEqual(
       expect.arrayContaining([
-        "src/index.js",
-        "types/index.d.ts",
+        "dist/index.js",
+        "dist/index.d.ts",
         "README.md",
         "CHANGELOG.md",
         "LICENSE",
@@ -66,5 +67,17 @@ describe("TypeScript packaging", () => {
     )
     expect(paths.some((file) => /(^|\/)test\//.test(file))).toBe(false)
     expect(paths.some((file) => /(^|\/)AGENTS\.md$/.test(file))).toBe(false)
+  })
+
+  test("the release leaves out the script that builds from source, before it checks the package", () => {
+    const workflow = fs.readFileSync(
+      path.join(root, ".github", "workflows", "main.yml"),
+      "utf8",
+    )
+    const publish = workflow.slice(workflow.indexOf("\n  publish:"))
+
+    expect(publish).toMatch(
+      /npm pkg delete scripts\.prepare[^]*bin\/verify-package[^]*npm publish/,
+    )
   })
 })

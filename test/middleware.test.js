@@ -1,7 +1,10 @@
 const { capture, freezeTime, silentLogger } = require("./support")
-const HireFire = require("../src")
-const Dispatcher = require("../src/dispatcher")
-const { processHeaders, processRequestQueueTime } = require("../src/middleware")
+const HireFire = require("../dist")
+const { Dispatcher } = require("../dist/dispatcher")
+const {
+  processHeaders,
+  processRequestQueueTime,
+} = require("../dist/middleware")
 
 describe("middleware", () => {
   let start

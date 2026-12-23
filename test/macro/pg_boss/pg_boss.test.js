@@ -5,8 +5,8 @@ const {
   jobQueueLatency,
   jobQueueSize,
   jobQueueWorking,
-} = require("../../../src/macro/pg_boss")
-const Plan = require("../../../src/plan")
+} = require("../../../dist/macro/pg_boss")
+const { Plan } = require("../../../dist/plan")
 const { withEnv } = require("../../support")
 const {
   expectIntegerCount,

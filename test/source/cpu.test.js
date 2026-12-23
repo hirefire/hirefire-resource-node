@@ -1,7 +1,7 @@
 const { freezeTime } = require("../support")
-const CPU = require("../../src/source/cpu")
-const Usage = require("../../src/source/cpu/usage")
-const MetricsBuffer = require("../../src/buffer")
+const { CPU } = require("../../dist/source/cpu")
+const { Usage } = require("../../dist/source/cpu/usage")
+const { MetricsBuffer } = require("../../dist/buffer")
 
 describe("CPU", () => {
   let buffer

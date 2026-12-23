@@ -113,7 +113,7 @@ function isValueSymbol(checker, symbol) {
   return Boolean(resolved.flags & ts.SymbolFlags.Value)
 }
 
-const dtsFiles = walkDts(path.join(root, "types"))
+const dtsFiles = walkDts(path.join(root, "dist"))
 const program = ts.createProgram(dtsFiles, {
   module: ts.ModuleKind.Node16,
   moduleResolution: ts.ModuleResolutionKind.Node16,
@@ -284,7 +284,7 @@ describe("a project that installs the package", () => {
   beforeAll(() => {
     const client = path.join(app, "node_modules", "hirefire-resource")
     fs.mkdirSync(client, { recursive: true })
-    for (const entry of ["package.json", "types"]) {
+    for (const entry of ["package.json", "dist"]) {
       fs.cpSync(path.join(root, entry), path.join(client, entry), {
         recursive: true,
       })
@@ -346,7 +346,7 @@ describe("a project that installs the package", () => {
 describe("published declaration files", () => {
   test("the type files declare nothing beside the published modules", () => {
     const published = new Set(publishedModules().map((mod) => mod.types))
-    published.add(path.join(root, "types", "hirefire.d.ts"))
+    published.add(path.join(root, "dist", "hirefire.d.ts"))
 
     expect(dtsFiles.filter((file) => !published.has(file))).toEqual([])
   })

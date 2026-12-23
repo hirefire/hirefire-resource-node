@@ -3,9 +3,9 @@ const https = require("https")
 const net = require("net")
 const { EventEmitter } = require("events")
 const nock = require("nock")
-const { Client } = require("../src/client")
-const { RequestError } = require("../src/errors")
-const VERSION = require("../src/version")
+const { Client } = require("../dist/client")
+const { RequestError } = require("../dist/errors")
+const { VERSION } = require("../dist/version")
 const { fromClient, local } = require("./support")
 
 const BASE = "https://data.hirefire.io"

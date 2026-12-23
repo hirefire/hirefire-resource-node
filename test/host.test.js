@@ -2,7 +2,7 @@ const cluster = require("cluster")
 const path = require("path")
 const { execFile } = require("child_process")
 const { Worker } = require("worker_threads")
-const Host = require("../src/host")
+const { Host } = require("../dist/host")
 const { fromClient, local } = require("./support")
 
 function run(...args) {
@@ -49,7 +49,9 @@ describe("Host", () => {
   test("a worker thread below a thread that loaded the client does not start at boot or overwrite the owner", async () => {
     const source = `
       const { parentPort, threadId, getEnvironmentData } = require("worker_threads")
-      const Host = require(${JSON.stringify(require.resolve("../src/host"))})
+      const { Host } = require(${JSON.stringify(
+        require.resolve("../dist/host"),
+      )})
       parentPort.postMessage({
         startsAtBoot: Host.startsAtBoot(),
         owner: getEnvironmentData("hirefire-resource"),
@@ -119,7 +121,7 @@ describe("Host", () => {
             setEnvironmentData,
             BroadcastChannel,
           }))
-          host = require("../src/host")
+          host = require("../dist/host").Host
         })
       } finally {
         jest.dontMock("worker_threads")

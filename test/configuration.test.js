@@ -1,9 +1,9 @@
 const util = require("util")
 const { capture, silentLogger } = require("./support")
-const HireFire = require("../src")
-const Configuration = require("../src/configuration")
-const Dispatcher = require("../src/dispatcher")
-const MetricsBuffer = require("../src/buffer")
+const HireFire = require("../dist")
+const Configuration = require("../dist/configuration")
+const { Dispatcher } = require("../dist/dispatcher")
+const { MetricsBuffer } = require("../dist/buffer")
 
 describe("Configuration", () => {
   let config

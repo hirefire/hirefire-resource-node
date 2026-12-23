@@ -1,8 +1,8 @@
 const nock = require("nock")
 const { freezeTime, silentLogger } = require("./support")
-const HireFire = require("../src/hirefire")
-const Configuration = require("../src/configuration")
-const Dispatcher = require("../src/dispatcher")
+const { HireFire } = require("../dist/hirefire")
+const Configuration = require("../dist/configuration")
+const { Dispatcher } = require("../dist/dispatcher")
 
 describe("HireFire", () => {
   const instances = []

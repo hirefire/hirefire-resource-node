@@ -1,9 +1,9 @@
 const request = require("supertest")
 const { freezeDate, local } = require("../support")
 const connect = require("connect")
-const HireFireMiddlewareConnect = require("../../src/middleware/connect")
-const HireFire = require("../../src")
-const Dispatcher = require("../../src/dispatcher")
+const HireFireMiddlewareConnect = require("../../dist/middleware/connect")
+const HireFire = require("../../dist")
+const { Dispatcher } = require("../../dist/dispatcher")
 
 describe("Connect", () => {
   let app

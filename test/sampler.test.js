@@ -1,9 +1,9 @@
 const { capture, freezeTime, planAdapter } = require("./support")
-const HireFire = require("../src")
-const Configuration = require("../src/configuration")
-const Plan = require("../src/plan")
-const Sampler = require("../src/sampler")
-const sampleRound = require("../src/sample_round")
+const HireFire = require("../dist")
+const Configuration = require("../dist/configuration")
+const { Plan } = require("../dist/plan")
+const { Sampler } = require("../dist/sampler")
+const { sampleRound } = require("../dist/sample_round")
 
 describe("Sampler", () => {
   let lines

@@ -2,12 +2,12 @@ const fs = require("fs")
 const os = require("os")
 const path = require("path")
 const { execFileSync } = require("child_process")
-const { load, installed } = require("../src/optional")
+const { load, installed } = require("../dist/optional")
 
 const root = path.resolve(__dirname, "..")
 
 function loadBundled(filename) {
-  const source = fs.readFileSync(path.join(root, "src", "optional.js"), "utf8")
+  const source = fs.readFileSync(path.join(root, "dist", "optional.js"), "utf8")
   const mod = { exports: {} }
   const run = new Function(
     "exports",
@@ -22,7 +22,7 @@ function loadBundled(filename) {
 }
 
 function loadWithReplacedFilename(filename) {
-  const realFile = path.join(root, "src", "optional.js")
+  const realFile = path.join(root, "dist", "optional.js")
   const actual = jest.requireActual("module")
   let optional
   jest.isolateModules(() => {
@@ -31,7 +31,7 @@ function loadWithReplacedFilename(filename) {
       createRequire: (file) =>
         actual.createRequire(file === realFile ? filename : file),
     }))
-    optional = require("../src/optional")
+    optional = require("../dist/optional")
   })
   jest.dontMock("module")
   return optional
@@ -59,8 +59,8 @@ describe("optional packages", () => {
   })
 
   test.each([
-    "src/optional.js",
-    "[project]/node_modules/hirefire-resource/src/optional.js",
+    "dist/optional.js",
+    "[project]/node_modules/hirefire-resource/dist/optional.js",
   ])(
     "a non-absolute bundler filename %j falls back to the working directory and throws MODULE_NOT_FOUND when missing",
     (filename) => {
@@ -83,8 +83,8 @@ describe("optional packages", () => {
       throw Object.assign(new Error("ENOENT: uv_cwd"), { code: "ENOENT" })
     })
     for (const optional of [
-      loadBundled("src/optional.js"),
-      loadWithReplacedFilename("src/optional.js"),
+      loadBundled("dist/optional.js"),
+      loadWithReplacedFilename("dist/optional.js"),
     ]) {
       expect(optional.installed("nock")).toBe(false)
       expect(optional.installed("hirefire-no-such-package")).toBe(false)
@@ -114,8 +114,8 @@ describe("optional packages", () => {
       const script = `
         const path = require("path")
         const home = ${JSON.stringify(path.join(scratch, "store", "client"))}
-        const Plan = require(path.join(home, "src", "plan"))
-        const { load } = require(path.join(home, "src", "optional"))
+        const { Plan } = require(path.join(home, "dist", "plan"))
+        const { load } = require(path.join(home, "dist", "optional"))
         let name = null
         try { name = load("bullmq").name } catch {}
         console.log(JSON.stringify({
@@ -139,7 +139,7 @@ describe("optional packages", () => {
       const client = path.join(scratch, "store", "client")
       app = path.join(scratch, "apps", "web")
       fs.mkdirSync(client, { recursive: true })
-      fs.cpSync(path.join(root, "src"), path.join(client, "src"), {
+      fs.cpSync(path.join(root, "dist"), path.join(client, "dist"), {
         recursive: true,
       })
       fs.copyFileSync(

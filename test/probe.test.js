@@ -1,4 +1,4 @@
-const Probe = require("../src/probe")
+const { Probe } = require("../dist/probe")
 
 describe("Probe", () => {
   test("start returns a probe", () => {

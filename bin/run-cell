@@ -35,6 +35,9 @@ if [ -z "$major" ] || [ -z "$testfile" ]; then
 fi
 shift 3
 
+# Compile with the locked packages, before those of the cell replace them.
+node bin/build --if-stale
+
 IFS=. read -r npm_major npm_minor _ <<<"$(npm -v)"
 if [ "$npm_major" -gt 11 ] || { [ "$npm_major" -eq 11 ] && [ "$npm_minor" -ge 10 ]; }; then
   cooldown=(--min-release-age=14)

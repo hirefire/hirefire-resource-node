@@ -1,5 +1,5 @@
 const { freezeTime } = require("./support")
-const MetricsBuffer = require("../src/buffer")
+const { MetricsBuffer } = require("../dist/buffer")
 
 describe("MetricsBuffer", () => {
   let buffer

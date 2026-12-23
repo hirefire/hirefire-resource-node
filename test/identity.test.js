@@ -1,5 +1,5 @@
-const Configuration = require("../src/configuration")
-const Identity = require("../src/identity")
+const Configuration = require("../dist/configuration")
+const { Identity } = require("../dist/identity")
 
 describe("Identity", () => {
   test("a name holds at most 128 bytes, in the configuration as well", () => {

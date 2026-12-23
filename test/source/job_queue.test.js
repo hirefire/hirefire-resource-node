@@ -1,4 +1,4 @@
-const JobQueue = require("../../src/source/job_queue")
+const { JobQueue } = require("../../dist/source/job_queue")
 
 describe("JobQueue", () => {
   test("name", () => {

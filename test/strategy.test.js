@@ -1,4 +1,4 @@
-const Strategy = require("../src/strategy")
+const Strategy = require("../dist/strategy")
 
 describe("strategy", () => {
   test("names every series once", () => {

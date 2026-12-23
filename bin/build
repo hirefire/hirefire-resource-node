@@ -1,0 +1,89 @@
+#!/usr/bin/env node
+"use strict"
+
+const { execFileSync } = require("child_process")
+const fs = require("fs")
+const path = require("path")
+
+const root = path.resolve(__dirname, "..")
+const source = path.join(root, "src")
+const output = path.join(root, "dist")
+const draft = path.join(root, "tmp", `dist-${process.pid}`)
+const pkg = require(path.join(root, "package.json"))
+
+const ES_MODULE_MARKER =
+  'Object.defineProperty(exports, "__esModule", { value: true });\n'
+const PRIVATE_MARKER = "    #private;\n"
+
+function entries(dir) {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(dir, entry.name)
+    return entry.isDirectory() ? [full, ...entries(full)] : [full]
+  })
+}
+
+function changedAt(file) {
+  return fs.statSync(file).mtimeMs
+}
+
+function stale() {
+  const built = path.join(output, "index.js")
+  if (!fs.existsSync(built)) return true
+
+  const inputs = [
+    __filename,
+    path.join(root, "package.json"),
+    path.join(root, "package-lock.json"),
+    path.join(root, "tsconfig.json"),
+    source,
+    ...entries(source),
+  ].filter((file) => fs.existsSync(file))
+  return Math.max(...inputs.map(changedAt)) >= changedAt(built)
+}
+
+function remove(file, text) {
+  const before = fs.readFileSync(file, "utf8")
+  const after = before.replace(text, "")
+  if (after !== before) fs.writeFileSync(file, after)
+}
+
+// A build that runs at the same time can put its result there in between.
+function replaceOutput(attempts = 20) {
+  try {
+    fs.rmSync(output, { recursive: true, force: true })
+    fs.renameSync(draft, output)
+  } catch (error) {
+    if (error.code !== "ENOTEMPTY" || attempts === 1) throw error
+    replaceOutput(attempts - 1)
+  }
+}
+
+if (process.argv.includes("--if-stale") && !stale()) process.exit(0)
+
+const compiler = require.resolve("typescript/bin/tsc")
+const startedAt = new Date()
+fs.rmSync(draft, { recursive: true, force: true })
+try {
+  execFileSync(
+    process.execPath,
+    [compiler, "--project", root, "--noEmit", "false", "--outDir", draft],
+    { stdio: "inherit" },
+  )
+} catch {
+  process.exit(1)
+}
+
+const published = new Set(["hirefire.d.ts"])
+for (const { types } of Object.values(pkg.exports)) {
+  if (types) published.add(path.relative("dist", types))
+}
+
+for (const file of entries(draft)) {
+  if (file.endsWith(".js")) remove(file, ES_MODULE_MARKER)
+  else if (published.has(path.relative(draft, file)))
+    remove(file, PRIVATE_MARKER)
+  else if (file.endsWith(".d.ts")) fs.rmSync(file)
+}
+
+fs.utimesSync(path.join(draft, "index.js"), startedAt, startedAt)
+replaceOutput()

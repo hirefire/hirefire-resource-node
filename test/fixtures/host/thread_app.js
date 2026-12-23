@@ -3,7 +3,7 @@ const { Worker, isMainThread, workerData } = require("worker_threads")
 if (isMainThread) {
   new Worker(__filename, { workerData: "app" })
 } else {
-  const HireFire = require("../../../src")
+  const HireFire = require("../../../dist")
   HireFire.configure((config) => {
     config.logger = null
   })
@@ -11,9 +11,9 @@ if (isMainThread) {
   console.log(`${workerData} booted ${running}`)
 
   if (workerData === "app") {
-    const host = require.resolve("../../../src/host")
+    const host = require.resolve("../../../dist/host")
     delete require.cache[host]
-    console.log(`app loaded again ${require(host).startsAtBoot()}`)
+    console.log(`app loaded again ${require(host).Host.startsAtBoot()}`)
     new Worker(__filename, { workerData: "helper" }).on("exit", () => {
       HireFire.reset()
     })

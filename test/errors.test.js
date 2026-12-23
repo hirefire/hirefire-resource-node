@@ -5,8 +5,8 @@ const {
   DuplicateDynoError,
   SampleIncompleteError,
   RequestError,
-} = require("../src/errors")
-const Configuration = require("../src/configuration")
+} = require("../dist/errors")
+const Configuration = require("../dist/configuration")
 
 describe("errors", () => {
   test("MissingQueueError uses its default message and name", () => {

@@ -1,6 +1,6 @@
 const { capture, freezeTime } = require("../support")
-const HireFire = require("../../src")
-const FailureLog = require("../../src/dispatcher/failure_log")
+const HireFire = require("../../dist")
+const { FailureLog } = require("../../dist/dispatcher/failure_log")
 
 describe("FailureLog", () => {
   let lines

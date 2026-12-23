@@ -1,6 +1,6 @@
 const { planAdapter } = require("../support")
-const Plan = require("../../src/plan")
-const Entry = require("../../src/plan/entry")
+const { Plan } = require("../../dist/plan")
+const { Entry } = require("../../dist/plan/entry")
 
 describe("Plan entry", () => {
   function entry(fields = {}) {

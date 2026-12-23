@@ -1,10 +1,10 @@
 const { freezeTime, capture, planAdapter } = require("../support")
 const nock = require("nock")
-const HireFire = require("../../src")
-const Plan = require("../../src/plan")
-const Session = require("../../src/dispatcher/session")
-const Host = require("../../src/host")
-const Thread = require("../../src/dispatcher/thread")
+const HireFire = require("../../dist")
+const { Plan } = require("../../dist/plan")
+const { Session } = require("../../dist/dispatcher/session")
+const { Host } = require("../../dist/host")
+const { Thread } = require("../../dist/dispatcher/thread")
 
 const BASE = "https://data.hirefire.io"
 

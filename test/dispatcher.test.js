@@ -1,6 +1,6 @@
 const { AsyncLocalStorage } = require("node:async_hooks")
-const Dispatcher = require("../src/dispatcher")
-const Session = require("../src/dispatcher/session")
+const { Dispatcher } = require("../dist/dispatcher")
+const { Session } = require("../dist/dispatcher/session")
 
 describe("Dispatcher", () => {
   test("a dispatcher started inside a request starts its session outside of that request's context", () => {

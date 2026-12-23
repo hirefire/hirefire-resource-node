@@ -21,78 +21,77 @@
     "CHANGELOG.md",
     "LICENSE",
     "README.md",
-    "src",
-    "types"
+    "dist"
   ],
-  "main": "./src/index.js",
-  "types": "./types/index.d.ts",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./types/index.d.ts",
-      "default": "./src/index.js"
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
     },
     "./configuration": {
-      "types": "./types/configuration.d.ts",
-      "default": "./src/configuration.js"
+      "types": "./dist/configuration.d.ts",
+      "default": "./dist/configuration.js"
     },
     "./middleware/connect": {
-      "types": "./types/middleware/connect.d.ts",
-      "default": "./src/middleware/connect.js"
+      "types": "./dist/middleware/connect.d.ts",
+      "default": "./dist/middleware/connect.js"
     },
     "./middleware/express": {
-      "types": "./types/middleware/express.d.ts",
-      "default": "./src/middleware/express.js"
+      "types": "./dist/middleware/express.d.ts",
+      "default": "./dist/middleware/express.js"
     },
     "./middleware/koa": {
-      "types": "./types/middleware/koa.d.ts",
-      "default": "./src/middleware/koa.js"
+      "types": "./dist/middleware/koa.d.ts",
+      "default": "./dist/middleware/koa.js"
     },
     "./middleware/fastify": {
-      "types": "./types/middleware/fastify.d.ts",
-      "default": "./src/middleware/fastify.js"
+      "types": "./dist/middleware/fastify.d.ts",
+      "default": "./dist/middleware/fastify.js"
     },
     "./middleware/next": {
-      "types": "./types/middleware/next.d.ts",
-      "default": "./src/middleware/next.js"
+      "types": "./dist/middleware/next.d.ts",
+      "default": "./dist/middleware/next.js"
     },
     "./macro/bull": {
-      "types": "./types/macro/bull.d.ts",
-      "default": "./src/macro/bull.js"
+      "types": "./dist/macro/bull.d.ts",
+      "default": "./dist/macro/bull.js"
     },
     "./macro/bullmq": {
-      "types": "./types/macro/bullmq.d.ts",
-      "default": "./src/macro/bullmq.js"
+      "types": "./dist/macro/bullmq.d.ts",
+      "default": "./dist/macro/bullmq.js"
     },
     "./macro/pg-boss": {
-      "types": "./types/macro/pg_boss.d.ts",
-      "default": "./src/macro/pg_boss.js"
+      "types": "./dist/macro/pg_boss.d.ts",
+      "default": "./dist/macro/pg_boss.js"
     },
     "./macro/pg_boss": {
-      "types": "./types/macro/pg_boss.d.ts",
-      "default": "./src/macro/pg_boss.js"
+      "types": "./dist/macro/pg_boss.d.ts",
+      "default": "./dist/macro/pg_boss.js"
     },
     "./errors": {
-      "types": "./types/errors.d.ts",
-      "default": "./src/errors.js"
+      "types": "./dist/errors.d.ts",
+      "default": "./dist/errors.js"
     },
     "./package.json": "./package.json"
   },
   "typesVersions": {
     "*": {
       "configuration": [
-        "./types/configuration.d.ts"
+        "./dist/configuration.d.ts"
       ],
       "errors": [
-        "./types/errors.d.ts"
+        "./dist/errors.d.ts"
       ],
       "middleware/*": [
-        "./types/middleware/*.d.ts"
+        "./dist/middleware/*.d.ts"
       ],
       "macro/pg-boss": [
-        "./types/macro/pg_boss.d.ts"
+        "./dist/macro/pg_boss.d.ts"
       ],
       "macro/*": [
-        "./types/macro/*.d.ts"
+        "./dist/macro/*.d.ts"
       ]
     }
   },
@@ -113,13 +112,16 @@
     }
   },
   "scripts": {
+    "build": "node bin/build",
+    "prepare": "node bin/build --if-stale",
     "test": "bin/matrix",
     "test:core": "bin/run-cell core",
-    "check": "prettier --check . && tsc -p test/types/tsconfig.json && tsd && attw --pack .",
+    "check": "prettier --check . && npm run build && tsc -p test/types/tsconfig.json && tsd && attw --pack .",
     "format": "prettier --write .",
     "coverage": "bin/coverage"
   },
   "jest": {
+    "globalSetup": "<rootDir>/test/build.js",
     "setupFiles": [
       "<rootDir>/test/load-env.js"
     ],

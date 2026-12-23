@@ -3,10 +3,10 @@ const {
   jobQueueLatency,
   jobQueueSize,
   jobQueueWorking,
-} = require("../../../src/macro/bullmq")
-const { JobQueueLatencyUnsupportedError } = require("../../../src/errors")
-const Plan = require("../../../src/plan")
-const sampleRound = require("../../../src/sample_round")
+} = require("../../../dist/macro/bullmq")
+const { JobQueueLatencyUnsupportedError } = require("../../../dist/errors")
+const { Plan } = require("../../../dist/plan")
+const { sampleRound } = require("../../../dist/sample_round")
 const IORedis = require("ioredis")
 const { until, withEnv } = require("../../support")
 const {

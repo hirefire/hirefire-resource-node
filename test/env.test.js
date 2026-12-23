@@ -1,4 +1,4 @@
-const Env = require("../src/env")
+const Env = require("../dist/env")
 
 const NAME = "HIREFIRE_ENV_TEST_VALUE"
 

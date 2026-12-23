@@ -4,5 +4,6 @@ dump.rdb
 .env
 node_modules
 /coverage
+/dist
 *.tgz
 /tmp

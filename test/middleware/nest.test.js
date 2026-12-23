@@ -3,9 +3,9 @@ const request = require("supertest")
 const { freezeDate } = require("../support")
 const { NestFactory } = require("@nestjs/core")
 const { Controller, Get, Module } = require("@nestjs/common")
-const HireFireMiddlewareExpress = require("../../src/middleware/express")
-const HireFire = require("../../src")
-const Dispatcher = require("../../src/dispatcher")
+const HireFireMiddlewareExpress = require("../../dist/middleware/express")
+const HireFire = require("../../dist")
+const { Dispatcher } = require("../../dist/dispatcher")
 
 class AppController {
   index() {

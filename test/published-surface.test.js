@@ -1,8 +1,13 @@
 const { execFileSync } = require("child_process")
 const path = require("path")
-const bull = require("../src/macro/bull")
-const bullmq = require("../src/macro/bullmq")
-const pgBoss = require("../src/macro/pg_boss")
+const pkg = require("../package.json")
+const bull = require("../dist/macro/bull")
+const bullmq = require("../dist/macro/bullmq")
+const pgBoss = require("../dist/macro/pg_boss")
+
+const files = Object.values(pkg.exports).flatMap((entry) =>
+  entry.default ? [entry.default] : [],
+)
 
 describe("first-party adapter published surface", () => {
   test.each([
@@ -17,30 +22,30 @@ describe("first-party adapter published surface", () => {
 
   test("under native ESM the default import is the client, the namespace is not, and macros, errors, and the statics of the configuration import by name", () => {
     const script = `
-      import HireFire from "./src/index.js"
-      import * as namespace from "./src/index.js"
+      import HireFire from "./dist/index.js"
+      import * as namespace from "./dist/index.js"
       import Configuration, {
         MAX_NAME_BYTES,
         MissingSamplerError as configurationMissingSampler,
         DuplicateDynoError as configurationDuplicateDyno,
-      } from "./src/configuration.js"
+      } from "./dist/configuration.js"
       import {
         jobQueueSize as bullmqSize,
         jobQueueWorking as bullmqWorking,
         jobQueueLatency as bullmqLatency,
         JobQueueLatencyUnsupportedError as bullmqError,
-      } from "./src/macro/bullmq.js"
+      } from "./dist/macro/bullmq.js"
       import {
         jobQueueSize as bullSize,
         jobQueueWorking as bullWorking,
         jobQueueLatency as bullLatency,
         JobQueueLatencyUnsupportedError as bullError,
-      } from "./src/macro/bull.js"
+      } from "./dist/macro/bull.js"
       import {
         jobQueueSize as pgBossSize,
         jobQueueWorking as pgBossWorking,
         jobQueueLatency as pgBossLatency,
-      } from "./src/macro/pg_boss.js"
+      } from "./dist/macro/pg_boss.js"
       import {
         MissingQueueError,
         JobQueueLatencyUnsupportedError,
@@ -48,12 +53,12 @@ describe("first-party adapter published surface", () => {
         DuplicateDynoError,
         SampleIncompleteError,
         RequestError,
-      } from "./src/errors.js"
-      import connect from "./src/middleware/connect.js"
-      import express from "./src/middleware/express.js"
-      import koa from "./src/middleware/koa.js"
-      import fastify from "./src/middleware/fastify.js"
-      import { middleware as nextMiddleware, withHireFire } from "./src/middleware/next.js"
+      } from "./dist/errors.js"
+      import connect from "./dist/middleware/connect.js"
+      import express from "./dist/middleware/express.js"
+      import koa from "./dist/middleware/koa.js"
+      import fastify from "./dist/middleware/fastify.js"
+      import { middleware as nextMiddleware, withHireFire } from "./dist/middleware/next.js"
       console.log(JSON.stringify({
         client: typeof HireFire.configure,
         namespace: typeof namespace.configure,
@@ -118,5 +123,25 @@ describe("first-party adapter published surface", () => {
       ],
       middleware: Array(6).fill("function"),
     })
+  })
+
+  test("a compiled default import is the module, since none claims to be an ES module", () => {
+    const claims = files.filter(
+      (file) => require(path.join("..", file)).__esModule !== undefined,
+    )
+
+    expect(files).toHaveLength(12)
+    expect(claims).toEqual([])
+  })
+
+  test("no export is a getter, which an automatic mock of Jest leaves out", () => {
+    const getters = files.flatMap((file) => {
+      const module = require(path.join("..", file))
+      return Object.entries(Object.getOwnPropertyDescriptors(module))
+        .filter(([, property]) => property.get)
+        .map(([name]) => `${file} ${name}`)
+    })
+
+    expect(getters).toEqual([])
   })
 })

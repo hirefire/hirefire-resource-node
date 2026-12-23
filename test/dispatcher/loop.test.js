@@ -1,6 +1,6 @@
 const { capture } = require("../support")
-const HireFire = require("../../src")
-const Loop = require("../../src/dispatcher/loop")
+const HireFire = require("../../dist")
+const { Loop } = require("../../dist/dispatcher/loop")
 
 describe("Loop", () => {
   test("logs what a pass throws, and returns", async () => {
