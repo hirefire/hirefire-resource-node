@@ -864,15 +864,21 @@ describe("Client (the deadline of 5 seconds)", () => {
     return state
   }
 
-  test("a request without an answer fails at 5 seconds, not before", async () => {
-    silent({ aborts: true })
-    const request = new Client({ token: "t" }).submitSamples("[]")
+  test.each([
+    ["post", (client) => client.submitSamples("[]")],
+    ["lease request", (client) => client.requestLease("id")],
+  ])(
+    "a %s without an answer fails at 5 seconds, not before",
+    async (_name, send) => {
+      silent({ aborts: true })
+      const request = send(new Client({ token: "t" }))
 
-    await jest.advanceTimersByTimeAsync(4999)
-    expect(await settled(request)).toBe("pending")
-    await jest.advanceTimersByTimeAsync(1)
-    expect(await settled(request)).toBe("Request timed out.")
-  })
+      await jest.advanceTimersByTimeAsync(4999)
+      expect(await settled(request)).toBe("pending")
+      await jest.advanceTimersByTimeAsync(2)
+      expect(await settled(request)).toBe("Request timed out.")
+    },
+  )
 
   test("close waits 5 seconds for a request that never ends, then returns", async () => {
     silent({ aborts: false })

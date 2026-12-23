@@ -14,6 +14,7 @@ const {
   withEnv,
 } = require("../support")
 const HireFire = require("../../dist")
+const { Client } = require("../../dist/client")
 const { Host } = require("../../dist/host")
 const { Thread } = require("../../dist/dispatcher/thread")
 const { Sender } = require("../../dist/dispatcher/sender")
@@ -781,6 +782,27 @@ describe("Thread", () => {
         "[HireFire] Dispatching from the event loop: its thread did not start (Error: no threads).",
       ])
     }, 15_000)
+
+    test("takes the answer to a post that came while the event loop was blocked, and no lease", async () => {
+      jest.replaceProperty(Client, "TIMEOUT", 0.2)
+      await ingestBeside()
+      process.env.HIREFIRE_TOKEN = "test-token-value"
+      const client = new Client(HireFire.configuration)
+      const answeredInABlock = async (request) => {
+        await client.submitSamples("[]")
+        const answer = request()
+        await new Promise(process.nextTick)
+        block(400)
+        return answer
+      }
+
+      const post = await answeredInABlock(() => client.submitSamples("[]"))
+      expect(post.status).toBe(200)
+      await expect(
+        answeredInABlock(() => client.requestLease("id")),
+      ).rejects.toThrow("timed out")
+      await client.close()
+    })
 
     test("when its thread fails", async () => {
       jest
