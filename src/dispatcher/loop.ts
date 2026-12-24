@@ -8,6 +8,7 @@ interface Sleeper {
 
 export class Loop {
   static TICK = 1
+  static LATE = 0.1
 
   private readonly _configuration: LogTarget
   private _live: boolean
@@ -29,7 +30,7 @@ export class Loop {
       await this.guard(() => pass(late))
       const due = performance.now() + Loop.TICK * 1000
       await this.pause()
-      late = performance.now() - due > Loop.TICK * 1000
+      late = performance.now() - due > Loop.LATE * 1000
     }
   }
 

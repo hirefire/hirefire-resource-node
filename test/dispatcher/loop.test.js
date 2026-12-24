@@ -14,9 +14,9 @@ describe("Loop", () => {
     expect(lines).toEqual([["error", "[HireFire] Error: a pass failed"]])
   })
 
-  test("tells a pass when it comes more than a second late", async () => {
+  test("tells a pass when it comes more than a tenth of a second late", async () => {
     const loop = new Loop(HireFire.configuration)
-    const pauses = [1000, 2000, 2001, 1000]
+    const pauses = [1000, 1100, 1101, 1000]
     const late = []
     let now = 0
     jest.spyOn(performance, "now").mockImplementation(() => now)
