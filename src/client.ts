@@ -155,8 +155,6 @@ export class Client {
     const abort = () => controller.abort()
     let lastTurn: NodeJS.Immediate | undefined
     const deadline = setTimeout(() => {
-      // The answer to a post may have come while the event loop was blocked, so it
-      // gets one more turn. A lease that was granted so long ago is not worth it.
       if (body === undefined) abort()
       else lastTurn = setImmediate(abort)
     }, Client.TIMEOUT * 1000).unref()

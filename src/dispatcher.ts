@@ -1,6 +1,6 @@
 import type Configuration = require("./configuration")
 import type { Level } from "./log"
-import { AsyncResource } from "node:async_hooks"
+import { AsyncResource } from "async_hooks"
 import { Session } from "./dispatcher/session"
 import { safeLog } from "./log"
 

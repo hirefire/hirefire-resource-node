@@ -35,7 +35,6 @@ if [ -z "$major" ] || [ -z "$testfile" ]; then
 fi
 shift 3
 
-# Compile with the locked packages, before those of the cell replace them.
 node bin/build --if-stale
 
 IFS=. read -r npm_major npm_minor _ <<<"$(npm -v)"

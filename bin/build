@@ -47,7 +47,6 @@ function remove(file, text) {
   if (after !== before) fs.writeFileSync(file, after)
 }
 
-// A build that runs at the same time can put its result there in between.
 function replaceOutput(attempts = 20) {
   try {
     fs.rmSync(output, { recursive: true, force: true })

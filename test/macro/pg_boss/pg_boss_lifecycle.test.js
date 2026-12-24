@@ -725,7 +725,7 @@ describe("pg-boss connection lifecycle", () => {
     )
   })
 
-  test("default localhost URL when HIREFIRE_PG_BOSS_URL and DATABASE_URL are unset", async () => {
+  test("default 127.0.0.1 URL when HIREFIRE_PG_BOSS_URL and DATABASE_URL are unset", async () => {
     await withEnv(
       {
         HIREFIRE_PG_BOSS_URL: undefined,

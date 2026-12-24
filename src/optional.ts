@@ -1,7 +1,6 @@
 import { createRequire } from "module"
 import path = require("path")
 
-// An app that is bundled into one ES module has no __filename.
 const here = typeof __filename === "string" ? __filename : null
 
 export function load(name: string): unknown {

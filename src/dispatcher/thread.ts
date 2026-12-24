@@ -71,7 +71,6 @@ export class Thread {
   }
 
   static file(): string | null {
-    // An app that is bundled into one ES module has no __dirname.
     if (typeof __dirname === "string") {
       const local = path.join(__dirname, "thread", "worker.js")
       if (fs.existsSync(local)) return local

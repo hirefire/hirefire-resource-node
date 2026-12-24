@@ -135,9 +135,6 @@ export class Session {
     return this._ensureSender().flush()
   }
 
-  // After a request blocked the event loop, the timer of a pass runs before the
-  // requests that waited are measured. So a late pass claims no empty second after
-  // the last request. The next request, or the next pass on time, claims the rest.
   private _heldSecond(): number | undefined {
     const second = this._configuration.buffer.requestSecond
     if (second === null) return undefined
