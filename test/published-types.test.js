@@ -2,6 +2,7 @@ const fs = require("fs")
 const path = require("path")
 const ts = require("typescript")
 const pkg = require("../package.json")
+const { compile } = require("./types/compile")
 
 const root = path.resolve(__dirname, "..")
 const BANNED_NAMES = ["service", "tracking", "Web", "Worker", "Workers"]
@@ -278,69 +279,33 @@ describe("published declaration export names", () => {
 })
 
 describe("a project that installs the package", () => {
-  const app = path.join(root, "tmp", `types-consumer-${process.pid}`)
-  const file = path.join(app, "hirefire.ts")
-
-  beforeAll(() => {
-    const client = path.join(app, "node_modules", "hirefire-resource")
-    fs.mkdirSync(client, { recursive: true })
-    for (const entry of ["package.json", "dist"]) {
-      fs.cpSync(path.join(root, entry), path.join(client, entry), {
-        recursive: true,
-      })
-    }
-    fs.writeFileSync(path.join(app, "package.json"), '{ "type": "module" }')
-    fs.writeFileSync(
-      file,
-      `
-        import HireFire from "hirefire-resource"
-        import type { Client } from "hirefire-resource/configuration"
-        import { jobQueueSize as bullSize } from "hirefire-resource/macro/bull"
-        import { jobQueueSize as bullmqSize } from "hirefire-resource/macro/bullmq"
-        import { jobQueueLatency } from "hirefire-resource/macro/pg-boss"
-
-        declare const url: string | undefined
-
-        export const configuration = HireFire.configure((config) => {
-          config.dyno("bull", () => bullSize("a", { connection: url }))
-          config.dyno("bullmq", () => bullmqSize("a", { connection: url }))
-          config.dyno("pg_boss", () => jobQueueLatency("a", { connection: url }))
-        })
-        export const client = HireFire
-        export const named: Client = HireFire
-        export class Service {
-          readonly client = HireFire
-        }
-      `,
-    )
-  })
-
-  afterAll(() => {
-    fs.rmSync(app, { recursive: true, force: true })
-  })
-
   test("compiles and emits declarations with the settings of tsc --init", () => {
-    const diagnostics = ts.getPreEmitDiagnostics(
-      ts.createProgram([file], {
-        module: ts.ModuleKind.NodeNext,
-        target: ts.ScriptTarget.ESNext,
-        types: [],
-        declaration: true,
-        noUncheckedIndexedAccess: true,
-        exactOptionalPropertyTypes: true,
-        strict: true,
-        verbatimModuleSyntax: true,
-        isolatedModules: true,
-        moduleDetection: ts.ModuleDetectionKind.Force,
-      }),
-    )
-
     expect(
-      diagnostics.map(({ messageText }) =>
-        ts.flattenDiagnosticMessageText(messageText, "\n"),
+      compile(
+        `
+          import HireFire from "hirefire-resource"
+          import type { Client } from "hirefire-resource/configuration"
+          import { jobQueueSize as bullSize } from "hirefire-resource/macro/bull"
+          import { jobQueueSize as bullmqSize } from "hirefire-resource/macro/bullmq"
+          import { jobQueueLatency } from "hirefire-resource/macro/pg-boss"
+
+          declare const url: string | undefined
+
+          export const configuration = HireFire.configure((config) => {
+            config.dyno("bull", () => bullSize("a", { connection: url }))
+            config.dyno("bullmq", () => bullmqSize("a", { connection: url }))
+            config.dyno("pg_boss", () => jobQueueLatency("a", { connection: url }))
+          })
+          export const client = HireFire
+          export const named: Client = HireFire
+          export class Service {
+            readonly client = HireFire
+          }
+        `,
+        { skipLibCheck: false },
       ),
     ).toEqual([])
-  })
+  }, 60_000)
 })
 
 describe("published declaration files", () => {
