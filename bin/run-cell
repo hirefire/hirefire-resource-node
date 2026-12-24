@@ -53,6 +53,8 @@ elif [ "$package" = "@nestjs/platform-express" ]; then
     nest_pkgs+=(jest-light-runner)
   fi
   npm install "${nest_pkgs[@]}" --no-save --save-peer --no-audit --no-fund --silent "${cooldown[@]}"
+elif [ "$package" = "pg-boss" ]; then
+  npm install "${package}@${major}" @types/pg --no-save --save-peer --no-audit --no-fund --silent "${cooldown[@]}"
 else
   npm install "${package}@${major}" --no-save --save-peer --no-audit --no-fund --silent "${cooldown[@]}"
 fi
