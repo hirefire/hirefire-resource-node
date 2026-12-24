@@ -27,9 +27,9 @@ Collects HTTP request queue time, CPU activity, and job queue metrics (size, lat
 
 - BullMQ 4+ on Redis (size only, no job queue latency, requires `ioredis`)
 - Bull 4+ (size only, no job queue latency, requires `ioredis`)
-- pg-boss 10 to 12 (versions 11 and 12 require Node.js 22+, requires `pg`)
+- pg-boss 10+ (requires `pg`)
 
-The test suite runs against each supported major version, at or near its newest release. Older versions may still work, but are not officially supported.
+pg-boss 11 requires Node.js 22+, and pg-boss 12 requires Node.js 22.12+. The test suite runs against each supported major version, at or near its newest release. Older versions may still work, but are not officially supported.
 
 Ships TypeScript declarations (`.d.ts`).
 
@@ -39,7 +39,7 @@ Setup instructions for each supported web framework and worker library are in th
 
 ## Development
 
-Requires [Docker](https://www.docker.com/), [mise](https://mise.jdx.dev/), and `jq` (matrix scripts). Test databases and brokers run in containers, and mise installs the pinned Node.js versions from `.tool-versions`.
+Requires [Docker](https://www.docker.com/), [mise](https://mise.jdx.dev/), and `jq` (test scripts). Test databases and brokers run in containers, and mise installs the pinned Node.js versions from `.tool-versions`.
 
 - Run `bin/setup` to prepare the environment.
 - Run `bin/services up` / `bin/services down` to start / stop Redis and PostgreSQL.

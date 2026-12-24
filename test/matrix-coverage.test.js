@@ -102,6 +102,17 @@ function readmeSection(heading) {
     .map((line) => line.slice(2).trim())
 }
 
+function supportNote() {
+  const readme = fs.readFileSync(path.join(root, "README.md"), "utf8")
+  const match = readme.match(
+    /\*\*Supported worker libraries:\*\*\n\n(?:- .+\n)+\n(.+)/,
+  )
+  if (!match) {
+    throw new Error("missing README support note after worker libraries")
+  }
+  return match[1]
+}
+
 function normalize(value) {
   return String(value)
     .toLowerCase()
@@ -172,36 +183,39 @@ describe("README contract", () => {
     const entries = matrix.integrations.filter(
       (entry) => entry.package !== "core",
     )
+    const note = supportNote()
     const used = new Set()
     for (const entry of entries) {
       const majors = entry.majors.filter((major) => major != null)
       const min = Math.min(...majors)
-      const max = Math.max(...majors)
       const line = bullets.find((item) => matchesPackage(entry.package, item))
       expect(line).toBeDefined()
       used.add(line)
+      expect(line).toMatch(new RegExp(`${min}(\\.\\d+)?\\+`))
       const excluded = matrix.excludes.filter(
         (item) => item.package === entry.package,
       )
       if (excluded.length) {
-        expect(line).toMatch(new RegExp(`${min} to ${max}`))
-        const blockedNodes = new Set(excluded.map((item) => item.node))
-        const requiredNode = Math.min(
-          ...matrix.node.filter((node) => !blockedNodes.has(node)),
-        )
+        const label = line.match(/^(.+?)\s+\d/)[1]
         const majorsNeedingNewerNode = [
           ...new Set(excluded.map((item) => item.major)),
         ].sort((a, b) => a - b)
-        expect(line).toMatch(
-          new RegExp(
-            `versions ${majorsNeedingNewerNode.join(
-              " and ",
-            )} require Node\\.js ${requiredNode}\\+`,
-            "i",
-          ),
-        )
-      } else {
-        expect(line).toMatch(new RegExp(`${min}(\\.\\d+)?\\+`))
+        for (const major of majorsNeedingNewerNode) {
+          const blockedNodes = new Set(
+            excluded
+              .filter((item) => item.major === major)
+              .map((item) => item.node),
+          )
+          const requiredNode = Math.min(
+            ...matrix.node.filter((node) => !blockedNodes.has(node)),
+          )
+          expect(note).toMatch(
+            new RegExp(
+              `${label} ${major} requires Node\\.js ${requiredNode}(\\.\\d+)?\\+`,
+              "i",
+            ),
+          )
+        }
       }
       if (SIZE_ONLY.has(entry.package)) {
         expect(line).toMatch(/size only, no job queue latency/)
