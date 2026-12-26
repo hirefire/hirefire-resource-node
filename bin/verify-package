@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 "use strict"
 
-const { execFileSync, execSync } = require("child_process")
+const { execFileSync } = require("child_process")
 const fs = require("fs")
 const path = require("path")
 
@@ -36,10 +36,14 @@ for (const { types } of Object.values(pkg.exports)) {
 const documents = ["CHANGELOG.md", "LICENSE", "README.md", "package.json"]
 const expected = new Set([...modules, ...declarations, ...documents])
 
-const raw = execSync("npm pack --dry-run --json --ignore-scripts", {
-  encoding: "utf8",
-  stdio: ["ignore", "pipe", "pipe"],
-})
+const raw = execFileSync(
+  "npm",
+  ["pack", "--dry-run", "--json", "--ignore-scripts"],
+  {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  },
+)
 let parsed = JSON.parse(raw)
 if (!Array.isArray(parsed)) {
   parsed = [parsed]
@@ -71,4 +75,6 @@ console.log(
   documents.join(", "),
 )
 
-execSync("npx --no-install attw --pack .", { stdio: "inherit" })
+execFileSync("npx", ["--no-install", "attw", "--pack", "."], {
+  stdio: "inherit",
+})
