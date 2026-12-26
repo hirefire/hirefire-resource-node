@@ -57,11 +57,12 @@ up() {
   fi
 
   if [ "$started" -eq 1 ] || [ ! -f .env ]; then
-    {
-      printf 'REDIS_PORT=%s\nREDIS_URL=redis://127.0.0.1:%s/0\n' "$redis_port" "$redis_port"
-      printf 'POSTGRES_PORT=%s\nDATABASE_URL=postgres://postgres:postgres@127.0.0.1:%s/postgres\n' \
-        "$postgres_port" "$postgres_port"
-    } > .env
+    cat > .env <<EOF
+REDIS_PORT=${redis_port}
+REDIS_URL=redis://127.0.0.1:${redis_port}/0
+POSTGRES_PORT=${postgres_port}
+DATABASE_URL=postgres://postgres:postgres@127.0.0.1:${postgres_port}/postgres
+EOF
   fi
 
   echo "Redis      -> 127.0.0.1:${redis_port}"
