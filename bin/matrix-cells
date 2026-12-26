@@ -1,31 +1,38 @@
-#!/usr/bin/env bash
-set -euo pipefail
-cd "$(dirname "$0")/.."
+#!/usr/bin/env node
+"use strict"
 
-jq -c '
-  . as $root
-  | [
-      $root.node[] as $node
-      | $root.integrations[] as $integration
-      | $integration.majors[] as $major
-      | select(
-          ($root.excludes // [])
-          | all(
-              .package != $integration.package
-                or .major != $major
-                or .node != $node
-            )
-        )
-      | {
-          node: $node,
-          package: $integration.package,
-          major: $major,
-          test: $integration.test,
-          name: (
-            if $integration.package == "core" then "core"
-            else "\($integration.package)@\($major)"
-            end
-          )
-        }
-    ]
-' test/matrix.json
+const fs = require("fs")
+const path = require("path")
+
+const root = path.resolve(__dirname, "..")
+const matrix = JSON.parse(
+  fs.readFileSync(path.join(root, "test", "matrix.json"), "utf8"),
+)
+const excludes = matrix.excludes || []
+
+const cells = []
+for (const node of matrix.node) {
+  for (const integration of matrix.integrations) {
+    for (const major of integration.majors) {
+      const excluded = excludes.some(
+        (entry) =>
+          entry.package === integration.package &&
+          entry.major === major &&
+          entry.node === node,
+      )
+      if (excluded) continue
+      cells.push({
+        node,
+        package: integration.package,
+        major,
+        test: integration.test,
+        name:
+          integration.package === "core"
+            ? "core"
+            : `${integration.package}@${major}`,
+      })
+    }
+  }
+}
+
+process.stdout.write(`${JSON.stringify(cells)}\n`)

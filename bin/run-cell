@@ -1,66 +1,119 @@
-#!/usr/bin/env bash
-set -euo pipefail
-cd "$(dirname "$0")/.."
+#!/usr/bin/env node
+"use strict"
 
-usage() {
-  cat >&2 <<'EOF'
-Usage: bin/run-cell <package> <major> <testfile> [jest args...]
-       bin/run-cell core [jest args...]
+const { execFileSync } = require("child_process")
+const fs = require("fs")
+const path = require("path")
 
-Runs one matrix cell: installs <package>@<major> (--no-save --save-peer, the form npm 11 accepts for an optional peer) and runs <testfile>.
-"core" runs the full suite minus the version-pinned integration files.
-Cells are defined in test/matrix.json. Run them all with bin/matrix.
+const root = path.resolve(__dirname, "..")
+process.chdir(root)
 
-Example: bin/run-cell express 5 test/middleware/express.test.js
-EOF
-  exit 64
+function usage() {
+  console.error(
+    [
+      "Usage: bin/run-cell <package> <major> <testfile> [jest args...]",
+      "       bin/run-cell core [jest args...]",
+      "",
+      "Runs one matrix cell: installs <package>@<major> (--no-save --save-peer, the form npm 11 accepts for an optional peer) and runs <testfile>.",
+      '"core" runs the full suite minus the version-pinned integration files.',
+      "Cells are defined in test/matrix.json. Run them all with bin/matrix.",
+      "",
+      "Example: bin/run-cell express 5 test/middleware/express.test.js",
+    ].join("\n"),
+  )
+  process.exit(64)
 }
 
-package="${1:-}"
-[ -n "$package" ] || usage
+function run(command, args) {
+  try {
+    execFileSync(command, args, { stdio: "inherit" })
+  } catch (error) {
+    process.exit(typeof error.status === "number" ? error.status : 1)
+  }
+}
 
-if [ "$package" = "core" ]; then
-  shift
-  if [ "$#" -ge 2 ] && { [ "$1" = "" ] || [ "$1" = "null" ]; } && [ "$2" = "core" ]; then
-    shift 2
-  fi
-  ignore="$(jq -r '[.integrations[] | select(.package != "core") | .test] | join("|")' test/matrix.json)"
-  exec npx --no-install jest "$@" --testPathIgnorePatterns "$ignore"
-fi
+function cooldownFlags() {
+  const version = execFileSync("npm", ["-v"], { encoding: "utf8" }).trim()
+  const [major, minor] = version.split(".").map(Number)
+  if (major > 11 || (major === 11 && minor >= 10)) {
+    return ["--min-release-age=14"]
+  }
+  const cutoff = new Date(Date.now() - 14 * 864e5).toISOString()
+  return ["--before", cutoff]
+}
 
-major="${2:-}"
-testfile="${3:-}"
-if [ -z "$major" ] || [ -z "$testfile" ]; then
-  usage
-fi
-shift 3
+function cellPackages(pkg, major) {
+  if (pkg === "bullmq" || pkg === "bull") {
+    return [`${pkg}@${major}`, "ioredis"]
+  }
+  if (pkg === "@nestjs/platform-express") {
+    const packages = [
+      `${pkg}@${major}`,
+      `@nestjs/core@${major}`,
+      `@nestjs/common@${major}`,
+      "reflect-metadata",
+    ]
+    if (Number(major) >= 12) packages.push("jest-light-runner")
+    return packages
+  }
+  if (pkg === "pg-boss") {
+    return [`${pkg}@${major}`, "@types/pg"]
+  }
+  return [`${pkg}@${major}`]
+}
 
-node bin/build --if-stale
+function jestArgs(pkg, major, testfile, extra) {
+  if (pkg === "pg-boss" || pkg === "bullmq" || pkg === "bull") {
+    return ["--runInBand", testfile, ...extra]
+  }
+  if (pkg === "@nestjs/platform-express" && Number(major) >= 12) {
+    return ["--runner=jest-light-runner", testfile, ...extra]
+  }
+  return [testfile, ...extra]
+}
 
-IFS=. read -r npm_major npm_minor _ <<<"$(npm -v)"
-if [ "$npm_major" -gt 11 ] || { [ "$npm_major" -eq 11 ] && [ "$npm_minor" -ge 10 ]; }; then
-  cooldown=(--min-release-age=14)
-else
-  cooldown=(--before "$(node -p 'new Date(Date.now() - 14 * 864e5).toISOString()')")
-fi
+const args = process.argv.slice(2)
+const pkg = args[0]
+if (!pkg) usage()
 
-if [ "$package" = "bullmq" ] || [ "$package" = "bull" ]; then
-  npm install "${package}@${major}" ioredis --no-save --save-peer --no-audit --no-fund --silent "${cooldown[@]}"
-elif [ "$package" = "@nestjs/platform-express" ]; then
-  nest_pkgs=("${package}@${major}" "@nestjs/core@${major}" "@nestjs/common@${major}" reflect-metadata)
-  if [ "$major" -ge 12 ]; then
-    nest_pkgs+=(jest-light-runner)
-  fi
-  npm install "${nest_pkgs[@]}" --no-save --save-peer --no-audit --no-fund --silent "${cooldown[@]}"
-elif [ "$package" = "pg-boss" ]; then
-  npm install "${package}@${major}" @types/pg --no-save --save-peer --no-audit --no-fund --silent "${cooldown[@]}"
-else
-  npm install "${package}@${major}" --no-save --save-peer --no-audit --no-fund --silent "${cooldown[@]}"
-fi
-if [ "$package" = "pg-boss" ] || [ "$package" = "bullmq" ] || [ "$package" = "bull" ]; then
-  exec npx --no-install jest --runInBand "$testfile" "$@"
-fi
-if [ "$package" = "@nestjs/platform-express" ] && [ "$major" -ge 12 ]; then
-  exec npx --no-install jest --runner=jest-light-runner "$testfile" "$@"
-fi
-exec npx --no-install jest "$testfile" "$@"
+if (pkg === "core") {
+  const extra = args.slice(1)
+  if (
+    extra.length >= 2 &&
+    (extra[0] === "" || extra[0] === "null") &&
+    extra[1] === "core"
+  ) {
+    extra.splice(0, 2)
+  }
+  const matrix = JSON.parse(
+    fs.readFileSync(path.join(root, "test", "matrix.json"), "utf8"),
+  )
+  const ignore = matrix.integrations
+    .filter((entry) => entry.package !== "core")
+    .map((entry) => entry.test)
+    .join("|")
+  run("npx", [
+    "--no-install",
+    "jest",
+    ...extra,
+    "--testPathIgnorePatterns",
+    ignore,
+  ])
+  process.exit(0)
+}
+
+const [, major, testfile, ...extra] = args
+if (!major || !testfile) usage()
+
+run(process.execPath, [path.join(root, "bin", "build"), "--if-stale"])
+run("npm", [
+  "install",
+  ...cellPackages(pkg, major),
+  "--no-save",
+  "--save-peer",
+  "--no-audit",
+  "--no-fund",
+  "--silent",
+  ...cooldownFlags(),
+])
+run("npx", ["--no-install", "jest", ...jestArgs(pkg, major, testfile, extra)])

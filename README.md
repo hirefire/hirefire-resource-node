@@ -39,7 +39,7 @@ Setup instructions for each supported web framework and worker library are in th
 
 ## Development
 
-Requires [Docker](https://www.docker.com/), [mise](https://mise.jdx.dev/), and `jq` (test scripts). Test databases and brokers run in containers, and mise installs the pinned Node.js versions from `.tool-versions`.
+Requires [Docker](https://www.docker.com/) and [mise](https://mise.jdx.dev/). Test databases and brokers run in containers, and mise installs the pinned Node.js versions from `.tool-versions`.
 
 - Run `bin/setup` to prepare the environment.
 - Run `bin/services up` / `bin/services down` to start / stop Redis and PostgreSQL.

@@ -1,38 +1,61 @@
-#!/usr/bin/env bash
-set -euo pipefail
-cd "$(dirname "$0")/.."
+#!/usr/bin/env node
+"use strict"
 
-bin/services up
+const { execFileSync } = require("child_process")
+const path = require("path")
 
-current_node=""
-failures=()
+const root = path.resolve(__dirname, "..")
+process.chdir(root)
 
-while read -r cell; do
-  node=$(jq -r '.node' <<<"$cell")
-  package=$(jq -r '.package' <<<"$cell")
-  major=$(jq -r '.major' <<<"$cell")
-  testfile=$(jq -r '.test' <<<"$cell")
-  name=$(jq -r '.name' <<<"$cell")
+execFileSync(path.join(root, "bin", "services"), ["up"], { stdio: "inherit" })
 
-  if [ "$node" != "$current_node" ]; then
-    echo
-    echo "=== Node $node ==="
-    mise exec "node@$node" -- npm ci --silent
-    current_node="$node"
-  fi
+const cells = JSON.parse(
+  execFileSync(process.execPath, [path.join(root, "bin", "matrix-cells")], {
+    encoding: "utf8",
+  }),
+)
 
-  echo
-  echo "--- $name (Node $node) ---"
-  if ! mise exec "node@$node" -- bin/run-cell "$package" "$major" "$testfile"; then
-    failures+=("$name (Node $node)")
-  fi
-done < <(bin/matrix-cells | jq -c '.[]')
+let currentNode = null
+const failures = []
 
-echo
-if [ ${#failures[@]} -eq 0 ]; then
-  echo "All matrix cells passed."
-else
-  echo "Failed cells:"
-  printf '  - %s\n' "${failures[@]}"
-  exit 1
-fi
+for (const cell of cells) {
+  if (cell.node !== currentNode) {
+    console.log(`\n=== Node ${cell.node} ===`)
+    execFileSync(
+      "mise",
+      ["exec", `node@${cell.node}`, "--", "npm", "ci", "--silent"],
+      { stdio: "inherit" },
+    )
+    currentNode = cell.node
+  }
+
+  console.log(`\n--- ${cell.name} (Node ${cell.node}) ---`)
+  try {
+    execFileSync(
+      "mise",
+      [
+        "exec",
+        `node@${cell.node}`,
+        "--",
+        path.join(root, "bin", "run-cell"),
+        cell.package,
+        cell.major == null ? "" : String(cell.major),
+        cell.test,
+      ],
+      { stdio: "inherit" },
+    )
+  } catch {
+    failures.push(`${cell.name} (Node ${cell.node})`)
+  }
+}
+
+console.log()
+if (failures.length === 0) {
+  console.log("All matrix cells passed.")
+} else {
+  console.log("Failed cells:")
+  for (const failure of failures) {
+    console.log(`  - ${failure}`)
+  }
+  process.exit(1)
+}

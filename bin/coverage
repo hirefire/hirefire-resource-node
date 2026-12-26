@@ -11,34 +11,21 @@ const BRANCH_FLOOR = 95
 const root = path.resolve(__dirname, "..")
 process.chdir(root)
 
-const matrix = JSON.parse(
-  fs.readFileSync(path.join(root, "test", "matrix.json"), "utf8"),
-)
 const nodeMajor = Number(process.versions.node.split(".")[0])
-const excludes = matrix.excludes || []
+const cells = JSON.parse(
+  execFileSync(process.execPath, [path.join(root, "bin", "matrix-cells")], {
+    encoding: "utf8",
+  }),
+)
+  .filter((cell) => cell.node === nodeMajor)
+  .map((cell) => ({
+    ...cell,
+    id: cell.name.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, ""),
+  }))
 
-const cells = []
-for (const integration of matrix.integrations) {
-  for (const major of integration.majors) {
-    const excluded = excludes.some(
-      (entry) =>
-        entry.package === integration.package &&
-        entry.major === major &&
-        entry.node === nodeMajor,
-    )
-    if (excluded) continue
-    const name =
-      integration.package === "core"
-        ? "core"
-        : `${integration.package}@${major}`
-    cells.push({
-      id: name.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, ""),
-      name,
-      package: integration.package,
-      major,
-      test: integration.test,
-    })
-  }
+if (cells.length === 0) {
+  console.error(`no matrix cells configured for Node ${nodeMajor}`)
+  process.exit(1)
 }
 
 execFileSync(path.join(root, "bin", "services"), ["up"], { stdio: "inherit" })
@@ -130,8 +117,12 @@ for (const rel of allSources) {
   rows.push(
     [
       rel,
-      `${summary.lines.covered}/${summary.lines.total} (${percent(summary.lines)}%)`,
-      `${summary.branches.covered}/${summary.branches.total} (${percent(summary.branches)}%)`,
+      `${summary.lines.covered}/${summary.lines.total} (${percent(
+        summary.lines,
+      )}%)`,
+      `${summary.branches.covered}/${summary.branches.total} (${percent(
+        summary.branches,
+      )}%)`,
       coverage.getUncoveredLines().join(",") || "-",
       partial.join(",") || "-",
     ].join(" | "),
@@ -143,7 +134,13 @@ for (const rel of allSources) {
 }
 
 rows.push(
-  `TOTAL | ${totals.lines.covered}/${totals.lines.total} (${percent(totals.lines)}%) | ${totals.branches.covered}/${totals.branches.total} (${percent(totals.branches)}%) | functions ${totals.functions.covered}/${totals.functions.total} (${percent(totals.functions)}%)`,
+  `TOTAL | ${totals.lines.covered}/${totals.lines.total} (${percent(
+    totals.lines,
+  )}%) | ${totals.branches.covered}/${totals.branches.total} (${percent(
+    totals.branches,
+  )}%) | functions ${totals.functions.covered}/${
+    totals.functions.total
+  } (${percent(totals.functions)}%)`,
 )
 rows.push(`files under dist: ${allSources.length}`)
 rows.push(`files no cell loads: ${unloaded.join(", ") || "none"}`)
